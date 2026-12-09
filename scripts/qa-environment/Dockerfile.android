@@ -32,6 +32,12 @@ USER flutter
 ARG FLUTTER_VERSION
 RUN --mount=type=cache,id=tmail-flutter-pub-${FLUTTER_VERSION},uid=1001,gid=1001,target=/home/flutter/.pub-cache \
     --mount=type=cache,uid=1001,gid=1001,target=/home/flutter/.gradle \
+    { env | grep -i -E 'proxy|pub_|flutter_storage' || true; \
+      for u in https://pub.dev/api/packages/test https://pub.dev/api/archives/test-1.31.1.tar.gz \
+               https://storage.googleapis.com https://github.com/linagora/jmap-dart-client.git/info/refs?service=git-upload-pack; do \
+        curl -s -o /dev/null -w "DEBUG %{http_code} $u\n" "$u" || echo "DEBUG curl-failed $u"; done; } && \
+    { flutter pub get -v > /tmp/pubv.log 2>&1 || { grep -n -E 'HTTP response [45]|authoriz|403|401' /tmp/pubv.log | head -40; \
+      grep -n -B3 -A3 'HTTP response [45]' /tmp/pubv.log | head -60; exit 1; }; } && \
     ./scripts/prebuild.sh && \
     flutter build apk --release && \
     mkdir /home/flutter/out && cp build/app/outputs/flutter-apk/app-release.apk /home/flutter/out/tmail-qa.apk
