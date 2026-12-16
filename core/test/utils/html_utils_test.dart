@@ -1,6 +1,7 @@
 import 'package:core/presentation/utils/html_transformer/dom/image_transformers.dart';
 import 'package:core/utils/html/html_utils.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:html/parser.dart' show parse;
 
 void main() {
   const imageTransformer = ImageTransformer();
@@ -1034,6 +1035,19 @@ void main() {
       expect(out, contains('<code>www.site.com</code>'));
       expect(out, isNot(contains('<pre><a ')));
       expect(out, isNot(contains('<code><a ')));
+    });
+
+    test('Do not wrap in elements whose content the recipient reads as text', () {
+      for (final tag in ['title', 'textarea', 'xmp', 'noembed', 'noframes', 'noscript']) {
+        final html = '<$tag>https://example.com/a?b=c</$tag>';
+        final out = HtmlUtils.wrapPlainTextLinks(html);
+
+        expect(out, html, reason: '<$tag> content must stay text');
+      }
+
+      // plaintext has no end tag: what follows it is text to the end.
+      final out = HtmlUtils.wrapPlainTextLinks('<plaintext>https://example.com');
+      expect(parse(out).querySelectorAll('a'), isEmpty);
     });
 
     test('Do not wrap javascript: and data:', () {
