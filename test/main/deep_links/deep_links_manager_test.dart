@@ -83,6 +83,51 @@ void main() {
         expect(result, isNull);
       });
 
+      test('SHOULD keep encoded reserved characters of openApp parameters', () {
+        final link = Uri(
+          scheme: 'twakemail.mobile',
+          host: 'openapp',
+          queryParameters: {
+            'access_token': 'a+b&c=d#e',
+            'refresh_token': '%aa',
+            'username': 'YUBhLmFh',
+            'registrationUrl': 'https://sign-up.twake.app',
+            'jmapUrl': 'https://jmap.twake.app/#x',
+          },
+        ).toString();
+
+        final result = deepLinkManager.parseDeepLink(link) as OpenAppDeepLinkData?;
+
+        expect(result, isNotNull);
+        expect(result!.accessToken, 'a+b&c=d#e');
+        expect(result.refreshToken, '%aa');
+        expect(result.username, 'a@a.aa');
+        expect(result.jmapUrl, 'https://jmap.twake.app/#x');
+      });
+
+      test('SHOULD decode a base64 username holding a + sent as %2B', () {
+        const link = 'twakemail.mobile://openapp?access_token=token123'
+          '&username=Pz4%2FPj4%2BQGIuY29t'
+          '&registrationUrl=https%3A%2F%2Fsign-up.twake.app'
+          '&jmapUrl=https%3A%2F%2Fjmap.twake.app';
+
+        final result = deepLinkManager.parseDeepLink(link) as OpenAppDeepLinkData?;
+
+        expect(result, isNotNull);
+        expect(result!.username, '?>?>>>@b.com');
+      });
+
+      test('SHOULD parse an openApp link encoded as a whole', () {
+        final link = 'twakemail.mobile://openapp'
+          '${Uri.encodeComponent('?access_token=token123&registrationUrl=https://sign-up.twake.app')}';
+
+        final result = deepLinkManager.parseDeepLink(link) as OpenAppDeepLinkData?;
+
+        expect(result, isNotNull);
+        expect(result!.accessToken, 'token123');
+        expect(result.registrationUrl, 'https://sign-up.twake.app');
+      });
+
       test('SHOULD returns null for exception during parsing', () {
         const url = 'twake://malformedurl%';
         final result = deepLinkManager.parseDeepLink(url);
