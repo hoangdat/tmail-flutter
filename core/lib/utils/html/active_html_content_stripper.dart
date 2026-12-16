@@ -15,9 +15,12 @@ class ActiveHtmlContentStripper {
   // can animate an href to a javascript: URL, and the html package and
   // browsers disagree on which of their raw-text children (e.g. style under
   // mglyph) hold text or live markup.
+  // plaintext is removed, as the paste sanitizer does, because it has no end
+  // tag: the one written on serialization would come back as text.
   static const _activeElements =
       'script,iframe,frame,frameset,object,embed,applet,meta,base,link,'
-      'form,input,button,textarea,select,noscript,template,portal,svg,math';
+      'form,input,button,textarea,select,noscript,template,portal,svg,math,'
+      'plaintext';
 
   static const _urlAttributes = {
     'href', 'src', 'xlink:href', 'action', 'formaction', 'background',
