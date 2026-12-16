@@ -202,6 +202,15 @@ void main() {
         expect(attachment.generateFileName(), 'unknown-attachment');
       });
 
+      for (final name in ['.', '..', ' . ', ' .. ', '\u202E..']) {
+        test('should return default name instead of the dot segment "$name"', () {
+          final attachment = Attachment(name: name);
+
+          expect(attachment.generateFileName(), 'unknown-attachment');
+          expect(attachment.generateFileSystemName(), 'unknown-attachment');
+        });
+      }
+
       group('generateFileSystemName when the name is over 255 UTF-8 bytes:', () {
         int byteLength(String value) => utf8.encode(value).length;
 

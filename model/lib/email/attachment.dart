@@ -95,9 +95,12 @@ class Attachment with EquatableMixin {
         .trim();
   }
 
-  // Fall back if sanitized name has no meaningful content (e.g. '???' → '___')
+  // Fall back if sanitized name has no meaningful content (e.g. '???' → '___'),
+  // or is '.' or '..', which name a directory once joined to a path.
   static String _withMeaningfulContent(String fileName) =>
-      fileName.contains(RegExp(r'[^_\s]')) ? fileName : _defaultName;
+      fileName.contains(RegExp(r'[^_\s]')) && fileName != '.' && fileName != '..'
+          ? fileName
+          : _defaultName;
 
   // Shortens the base name and keeps the extension.
   static String _limitToMaxFileNameBytes(String fileName) {
