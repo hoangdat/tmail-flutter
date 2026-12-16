@@ -282,41 +282,44 @@ abstract class RouteUtils {
     final parsedMailToUri = Uri.tryParse(mailtoUri ?? '');
 
     if (parsedMailToUri?.scheme == mailtoPrefix) {
+      final queryParameters = _queryParametersOf(parsedMailToUri!);
       final to = <String>{
-        ...Uri.decodeComponent(parsedMailToUri!.path).split(ADDRESS_SEPARATOR),
-        ...?parsedMailToUri.queryParameters[paramTo]?.split(ADDRESS_SEPARATOR)
+        ..._decodeOrRaw(parsedMailToUri.path, Uri.decodeComponent).split(ADDRESS_SEPARATOR),
+        ...?queryParameters[paramTo]?.split(ADDRESS_SEPARATOR)
       }.toList();
       final cc = {
-        ...?parsedMailToUri.queryParameters[paramCc]?.split(ADDRESS_SEPARATOR),
+        ...?queryParameters[paramCc]?.split(ADDRESS_SEPARATOR),
       }.toList();
       final bcc = {
-        ...?parsedMailToUri.queryParameters[paramBcc]?.split(ADDRESS_SEPARATOR),
+        ...?queryParameters[paramBcc]?.split(ADDRESS_SEPARATOR),
       }.toList();
-      final subject = parsedMailToUri.queryParameters[paramSubject];
-      final body = parsedMailToUri.queryParameters[paramBody];
+      final subject = queryParameters[paramSubject];
+      final body = queryParameters[paramBody];
       mapMailto[paramMailtoAddress] = to;
       mapMailto[paramCc] = cc;
       mapMailto[paramBcc] = bcc;
       mapMailto[paramSubject] = subject;
       mapMailto[paramBody] = body;
     } else if (parsedMailToUri?.path == "/$mailtoPrefix" || parsedMailToUri?.path == "/$mailtoPrefix/") {
-      final uriPrefixQueryParam = parsedMailToUri?.queryParameters[uriPrefix] ?? '';
+      final queryParameters = _queryParametersOf(parsedMailToUri!);
+      final uriPrefixQueryParam = queryParameters[uriPrefix] ?? '';
       final uriFromUriPrefixQueryParam = Uri.tryParse(uriPrefixQueryParam);
-      if (uriFromUriPrefixQueryParam?.queryParameters.isNotEmpty == true) {
+      if (uriFromUriPrefixQueryParam != null &&
+          _queryParametersOf(uriFromUriPrefixQueryParam).isNotEmpty) {
         return parseMapMailtoFromUri(mailtoUri?.split('?uri=').last);
       }
       final to = {
-        ...?parsedMailToUri?.queryParameters[uriPrefix]?.split('$mailtoPrefix:').last.split(ADDRESS_SEPARATOR),
-        ...?parsedMailToUri?.queryParameters[paramTo]?.split(ADDRESS_SEPARATOR)
+        ...?queryParameters[uriPrefix]?.split('$mailtoPrefix:').last.split(ADDRESS_SEPARATOR),
+        ...?queryParameters[paramTo]?.split(ADDRESS_SEPARATOR)
       }.toList();
       final cc = {
-        ...?parsedMailToUri?.queryParameters[paramCc]?.split(ADDRESS_SEPARATOR),
+        ...?queryParameters[paramCc]?.split(ADDRESS_SEPARATOR),
       }.toList();
       final bcc = {
-        ...?parsedMailToUri?.queryParameters[paramBcc]?.split(ADDRESS_SEPARATOR),
+        ...?queryParameters[paramBcc]?.split(ADDRESS_SEPARATOR),
       }.toList();
-      final subject = parsedMailToUri?.queryParameters[paramSubject];
-      final body = parsedMailToUri?.queryParameters[paramBody];
+      final subject = queryParameters[paramSubject];
+      final body = queryParameters[paramBody];
       mapMailto[paramMailtoAddress] = to;
       mapMailto[paramCc] = cc;
       mapMailto[paramBcc] = bcc;
@@ -342,7 +345,40 @@ abstract class RouteUtils {
   // Only a fully encoded URI (`mailto:a%40b.com%3Fsubject=x`) is decoded here;
   // otherwise queryParameters decodes each value once (RFC 6068).
   static String _decodeFullyEncodedMailtoUri(String mailtoUri) =>
-      mailtoUri.contains('?') ? mailtoUri : Uri.decodeFull(mailtoUri);
+      mailtoUri.contains('?') ? mailtoUri : _decodeOrRaw(mailtoUri, Uri.decodeFull);
+
+  /// Mail content and List-Unsubscribe headers carry these links: a part with
+  /// a malformed escape (`mailto:a%`, `subject=%ff`) is kept as written, so
+  /// the other fields of the link still reach the composer.
+  static String _decodeOrRaw(String text, String Function(String) decode) {
+    try {
+      return decode(text);
+    } on ArgumentError catch (e) {
+      logWarning('RouteUtils::_decodeOrRaw: malformed escape: $e');
+    } on FormatException catch (e) {
+      logWarning('RouteUtils::_decodeOrRaw: malformed escape: $e');
+    }
+    return text;
+  }
+
+  /// Uri.queryParameters throws for the whole query when one value does not
+  /// decode; then each key and value is decoded on its own instead.
+  static Map<String, String> _queryParametersOf(Uri uri) {
+    try {
+      return uri.queryParameters;
+    } on FormatException {
+      final parameters = <String, String>{};
+      for (final pair in uri.query.split('&')) {
+        if (pair.isEmpty) continue;
+        final separator = pair.indexOf('=');
+        final key = separator < 0 ? pair : pair.substring(0, separator);
+        final value = separator < 0 ? '' : pair.substring(separator + 1);
+        parameters[_decodeOrRaw(key, Uri.decodeQueryComponent)] =
+            _decodeOrRaw(value, Uri.decodeQueryComponent);
+      }
+      return parameters;
+    }
+  }
 
   static NavigationRouter generateNavigationRouterFromMailtoLink(String mailtoLink) {
     final mailtoMap = parseMapMailtoFromUri(mailtoLink);

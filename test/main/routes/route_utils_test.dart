@@ -326,6 +326,44 @@ void main() {
 
       expectFullyParsedMailto(result, to);
     });
+
+    test('a mailto link with a malformed percent escape does not throw', () {
+      for (final link in [
+        '%',
+        'mailto:usbr%',
+        'mailto:a%@b.c',
+        'mailto:a%Z9@b.c',
+        'mailto:a%2',
+        'mailto:%ff',
+        'mailto:a@b.c?subject=%ff',
+      ]) {
+        expect(() => RouteUtils.parseMapMailtoFromUri(link), returnsNormally, reason: link);
+        expect(() => RouteUtils.generateNavigationRouterFromMailtoLink(link), returnsNormally, reason: link);
+      }
+    });
+
+    test('a mailto link with a malformed percent escape keeps it as written', () {
+      final result = RouteUtils.parseMapMailtoFromUri('mailto:unsubscribe%@example.com');
+
+      expectParsedMailto(result, address: 'unsubscribe%@example.com');
+    });
+
+    test('a mailto field that does not decode keeps the other fields', () {
+      final result = RouteUtils.parseMapMailtoFromUri(
+        'mailto:a@b.c?subject=%ff&cc=c@d.e&body=Hi%20there');
+
+      expectParsedMailto(result, address: 'a@b.c', subject: '%FF');
+      expect(result[RouteUtils.paramCc], ['c@d.e']);
+      expect(result[RouteUtils.paramBody], 'Hi there');
+    });
+
+    test('a /mailto url whose nested mailto has a field that does not decode keeps the other fields', () {
+      final result = RouteUtils.parseMapMailtoFromUri(
+        'https://example.com/mailto/?uri=mailto:a@b.c?subject=%ff&body=Hi');
+
+      expectParsedMailto(result, address: 'a@b.c', subject: '%FF');
+      expect(result[RouteUtils.paramBody], 'Hi');
+    });
   });
 
   group('getRootDomain', () {
