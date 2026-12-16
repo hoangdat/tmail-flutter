@@ -40,8 +40,11 @@ class OpenAppDeepLinkData extends DeepLinkData {
     // but AppAuth fetches the OIDC discovery from evil.com.
     if (url.contains(r'\')) return false;
     final uri = Uri.tryParse(url);
+    // User info is where URL parsers disagree on the authority, and a server
+    // URL never needs it: it would also reach the OIDC authority as is.
     return uri != null &&
         uri.isScheme('https') &&
+        uri.userInfo.isEmpty &&
         uri.host.isNotEmpty &&
         AppConfig.deepLinkAllowedHosts.contains(uri.host);
   }

@@ -294,6 +294,12 @@ void main() {
       expect(build(jmapUrl: r'https://jmap.twake.app\@evil.com').isValidAuthentication(), isFalse);
     });
 
+    test('SHOULD refuse server URLs with user info', () {
+      expect(build(registrationUrl: 'https://user@sign-up.twake.app').isValidAuthentication(), isFalse);
+      expect(build(jmapUrl: 'https://user@jmap.twake.app').isValidAuthentication(), isFalse);
+      expect(build(jmapUrl: 'https://user:pass@jmap.twake.app').isValidAuthentication(), isFalse);
+    });
+
     test('SHOULD expose the JMAP host for user confirmation', () {
       expect(build().jmapHost, 'jmap.twake.app');
     });
