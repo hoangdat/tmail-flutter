@@ -306,7 +306,7 @@ abstract class RouteUtils {
       final uriFromUriPrefixQueryParam = Uri.tryParse(uriPrefixQueryParam);
       if (uriFromUriPrefixQueryParam != null &&
           _queryParametersOf(uriFromUriPrefixQueryParam).isNotEmpty) {
-        return parseMapMailtoFromUri(mailtoUri?.split('?uri=').last);
+        return parseMapMailtoFromUri(_nestedMailtoUri(mailtoUri!, uriPrefixQueryParam));
       }
       final to = {
         ...?queryParameters[uriPrefix]?.split('$mailtoPrefix:').last.split(ADDRESS_SEPARATOR),
@@ -340,6 +340,17 @@ abstract class RouteUtils {
     log('RouteUtils::parseMapMailtoFromUri:paramBody = ${mapMailto[paramBody]}');
 
     return mapMailto;
+  }
+
+  static final RegExp _uriQueryParameterStart = RegExp(r'[?&]uri=');
+
+  /// The nested mailto keeps its own `&` parameters
+  /// (`/mailto?uri=mailto:a@b.c?subject=x&body=y`), so it is the raw rest of
+  /// the URL after the last `uri=`, whether `uri` comes first in the query or
+  /// not. Being shorter than [url], it cannot make the parsing recurse forever.
+  static String _nestedMailtoUri(String url, String decodedUriParameter) {
+    final match = _uriQueryParameterStart.allMatches(url).lastOrNull;
+    return match == null ? decodedUriParameter : url.substring(match.end);
   }
 
   // Only a fully encoded URI (`mailto:a%40b.com%3Fsubject=x`) is decoded here;

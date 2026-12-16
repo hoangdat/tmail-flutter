@@ -364,6 +364,39 @@ void main() {
       expectParsedMailto(result, address: 'a@b.c', subject: '%FF');
       expect(result[RouteUtils.paramBody], 'Hi');
     });
+
+    test('should parse url with mailto uri when uri is not the first query parameter', () {
+      final result = RouteUtils.parseMapMailtoFromUri(
+        'https://example.com/mailto?foo=bar&uri=mailto:test@example.com?subject=Hello&body=Hi');
+
+      expectParsedMailto(result, address: 'test@example.com', subject: 'Hello');
+      expect(result[RouteUtils.paramBody], 'Hi');
+    });
+
+    test('should parse url with mailto uri when the uri key is percent-encoded', () {
+      final result = RouteUtils.parseMapMailtoFromUri(
+        'https://example.com/mailto?u%72i=mailto:test@example.com%3Fsubject%3DHello');
+
+      expectParsedMailto(result, address: 'test@example.com', subject: 'Hello');
+    });
+
+    test('should parse nested /mailto urls without recursing forever', () {
+      final result = RouteUtils.parseMapMailtoFromUri(
+        'https://example.com/mailto?a=1&uri=https://example.com/mailto?b=2%26uri=mailto:test@example.com?subject=Hello');
+
+      expect(result[RouteUtils.paramRouteName], AppRoutes.mailtoURL);
+    });
+
+    test('should parse a 100 KB chain of nested /mailto urls in linear time', () {
+      final url = '${'https://example.com/mailto?a=1&uri=' * 3000}'
+        'mailto:test@example.com?subject=Hello';
+      final stopwatch = Stopwatch()..start();
+
+      final result = RouteUtils.parseMapMailtoFromUri(url);
+
+      expectParsedMailto(result, address: 'test@example.com', subject: 'Hello');
+      expect(stopwatch.elapsed, lessThan(const Duration(seconds: 1)));
+    });
   });
 
   group('getRootDomain', () {
