@@ -214,6 +214,32 @@ void main() {
             driveCardTransformer.process(html, htmlEscape).trim(),
             equals('<div>editable island</div>'));
       });
+
+      for (final html in [
+        '<STYLE><DIV><DIV><DIV><!--</style><SCRIPT></STYLE ><DIV CONTENTEDITABLE>',
+        '<math><mtext><table><mglyph><style><img src=x onerror=alert(1)><DIV CONTENTEDITABLE>',
+        '<form><math><mtext></form><form><mglyph><style></math><img src onerror=alert(1)>'
+            'TRUE<center/contenteditable=""></body><script>x</script>',
+      ]) {
+        test('SHOULD strip contenteditable FROM elements the sanitizer re-parents WHEN allowAttributes opts in: $html', () {
+          const driveCardTransformer =
+              StandardizeHtmlSanitizingTransformers(allowAttributes: ['contenteditable']);
+          expect(
+              driveCardTransformer.process(html, htmlEscape).toLowerCase(),
+              isNot(contains('contenteditable')));
+        });
+      }
+
+      test('SHOULD keep the Drive card guard and strip the div WHEN a comment inside style turns text into an editable div', () {
+        const driveCardTransformer =
+            StandardizeHtmlSanitizingTransformers(allowAttributes: ['contenteditable']);
+        const html = '<STYLE><!--</style><SCRIPT></STYLE ><DIV CONTENTEDITABLE></DIV>'
+            '<a href="https://example.com" class="tmail-file-link-card" contenteditable="false">card</a>';
+
+        expect(
+            driveCardTransformer.process(html, htmlEscape).trim(),
+            equals('<div></div><a href="https://example.com" class="tmail-file-link-card" contenteditable="false">card</a>'));
+      });
     });
 
     group('Unknown tags, structural tags – unwrap or preserve safely', () {

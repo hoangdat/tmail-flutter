@@ -18,22 +18,24 @@ class StandardizeHtmlSanitizingTransformers extends TextTransformer {
   String process(String text, HtmlEscape htmlEscape) {
     if (text.isEmpty) return '';
 
-    final scopedText = allowAttributes?.contains(_contentEditableAttribute) == true &&
-            text.toLowerCase().contains(_contentEditableAttribute)
-      ? _stripContentEditableOutsideDriveLinkCard(text)
-      : text;
-
-    return _sanitizer.process(
-      inputHtml: scopedText,
+    final sanitized = _sanitizer.process(
+      inputHtml: text,
       allowAttributes: allowAttributes,
     );
+
+    return allowAttributes?.contains(_contentEditableAttribute) == true &&
+            sanitized.toLowerCase().contains(_contentEditableAttribute)
+      ? _stripContentEditableOutsideDriveLinkCard(sanitized)
+      : sanitized;
   }
 
   /// The sanitizer's [allowAttributes] allow-list is attribute-name based, so
   /// allowing `contenteditable` preserves it on any element, not only the
   /// Drive link card. Strip it from every element except
-  /// `a.tmail-file-link-card` before sanitizing, so the allow-list can only
-  /// ever surface it on that card.
+  /// `a.tmail-file-link-card` in the sanitizer's output: parsing the raw input
+  /// instead can build a different tree than the sanitizer's own parse
+  /// (foreign content, `<!--` inside `<style>`), and then misses elements the
+  /// sanitizer keeps.
   String _stripContentEditableOutsideDriveLinkCard(String html) {
     try {
       final fragment = parseFragment(html);
@@ -50,7 +52,24 @@ class StandardizeHtmlSanitizingTransformers extends TextTransformer {
       return fragment.outerHtml;
     } catch (e) {
       log('Failed to strip contenteditable attribute from HTML: $e');
-      return html;
+      return _sanitizeWithoutContentEditable(html);
+    }
+  }
+
+  /// Fail closed: drop contenteditable everywhere, the card included. The
+  /// sanitizer parses with the same parser that just threw, so a second
+  /// failure returns no content rather than escaping [process].
+  String _sanitizeWithoutContentEditable(String html) {
+    try {
+      return _sanitizer.process(
+        inputHtml: html,
+        allowAttributes: allowAttributes
+            ?.where((attribute) => attribute != _contentEditableAttribute)
+            .toList(),
+      );
+    } catch (e) {
+      log('Failed to sanitize HTML without contenteditable: $e');
+      return '';
     }
   }
 }
