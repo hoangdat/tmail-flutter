@@ -284,7 +284,7 @@ abstract class RouteUtils {
     if (parsedMailToUri?.scheme == mailtoPrefix) {
       final queryParameters = _queryParametersOf(parsedMailToUri!);
       final to = <String>{
-        ..._decodeOrRaw(parsedMailToUri.path, Uri.decodeComponent).split(ADDRESS_SEPARATOR),
+        ...parsedMailToUri.path.decodeAddressesWith(Uri.decodeComponent),
         ...?queryParameters[paramTo]?.split(ADDRESS_SEPARATOR)
       }.toList();
       final cc = {
@@ -356,21 +356,9 @@ abstract class RouteUtils {
   // Only a fully encoded URI (`mailto:a%40b.com%3Fsubject=x`) is decoded here;
   // otherwise queryParameters decodes each value once (RFC 6068).
   static String _decodeFullyEncodedMailtoUri(String mailtoUri) =>
-      mailtoUri.contains('?') ? mailtoUri : _decodeOrRaw(mailtoUri, Uri.decodeFull);
+      mailtoUri.contains('?') ? mailtoUri : mailtoUri.decodeOrRawWith(Uri.decodeFull);
 
-  /// Mail content and List-Unsubscribe headers carry these links: a part with
-  /// a malformed escape (`mailto:a%`, `subject=%ff`) is kept as written, so
-  /// the other fields of the link still reach the composer.
-  static String _decodeOrRaw(String text, String Function(String) decode) {
-    try {
-      return decode(text);
-    } on ArgumentError catch (e) {
-      logWarning('RouteUtils::_decodeOrRaw: malformed escape: $e');
-    } on FormatException catch (e) {
-      logWarning('RouteUtils::_decodeOrRaw: malformed escape: $e');
-    }
-    return text;
-  }
+  static const Set<String> _addressKeys = {paramTo, paramCc, paramBcc};
 
   /// Uri.queryParameters throws for the whole query when one value does not
   /// decode; then each key and value is decoded on its own instead.
@@ -384,8 +372,15 @@ abstract class RouteUtils {
         final separator = pair.indexOf('=');
         final key = separator < 0 ? pair : pair.substring(0, separator);
         final value = separator < 0 ? '' : pair.substring(separator + 1);
-        parameters[_decodeOrRaw(key, Uri.decodeQueryComponent)] =
-            _decodeOrRaw(value, Uri.decodeQueryComponent);
+        final decodedKey = key.decodeOrRawWith(Uri.decodeQueryComponent);
+        if (_addressKeys.contains(decodedKey)) {
+          final addresses = value.decodeAddressesWith(Uri.decodeQueryComponent);
+          if (addresses.isNotEmpty) {
+            parameters[decodedKey] = addresses.join(ADDRESS_SEPARATOR);
+          }
+        } else {
+          parameters[decodedKey] = value.decodeOrRawWith(Uri.decodeQueryComponent);
+        }
       }
       return parameters;
     }
@@ -427,5 +422,39 @@ abstract class RouteUtils {
     }
 
     return host;
+  }
+}
+
+final RegExp _encodedAddressSeparator = RegExp(r',|%2C', caseSensitive: false);
+
+extension _MailtoDecoding on String {
+  /// Mail content and List-Unsubscribe headers carry these links: a part with
+  /// a malformed escape (`mailto:a%`, `subject=%ff`) is kept as written, so
+  /// the other fields of the link still reach the composer.
+  String decodeOrRawWith(String Function(String) decode) =>
+      tryDecodeWith(decode) ?? this;
+
+  String? tryDecodeWith(String Function(String) decode) {
+    try {
+      return decode(this);
+    } on ArgumentError catch (e) {
+      logWarning('RouteUtils::tryDecodeWith: malformed escape: $e');
+    } on FormatException catch (e) {
+      logWarning('RouteUtils::tryDecodeWith: malformed escape: $e');
+    }
+    return null;
+  }
+
+  /// Unlike a subject or body, an address whose escape does not decode is
+  /// dropped rather than kept as written: the composer would otherwise get
+  /// a recipient that is the normalized escape text (`%20mailto:%E0%A4%25A`).
+  /// The other addresses of the list are kept.
+  List<String> decodeAddressesWith(String Function(String) decode) {
+    final decoded = tryDecodeWith(decode);
+    if (decoded != null) return decoded.split(RouteUtils.ADDRESS_SEPARATOR);
+    return split(_encodedAddressSeparator)
+      .map((address) => address.tryDecodeWith(decode))
+      .nonNulls
+      .toList();
   }
 }

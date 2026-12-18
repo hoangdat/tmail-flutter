@@ -357,6 +357,21 @@ void main() {
       expect(result[RouteUtils.paramBody], 'Hi there');
     });
 
+    test('a mailto query that does not decode keeps an empty value for a key without "="', () {
+      final result = RouteUtils.parseMapMailtoFromUri('mailto:a@b.c?subject=%ff&body');
+
+      expectParsedMailto(result, address: 'a@b.c', subject: '%FF');
+      expect(result[RouteUtils.paramBody], '');
+    });
+
+    test('a mailto query that does not decode drops the cc address that does not decode', () {
+      final result = RouteUtils.parseMapMailtoFromUri(
+        'mailto:a@b.c?subject=%ff&cc=c@d.e,%E0%A4%A');
+
+      expectParsedMailto(result, address: 'a@b.c', subject: '%FF');
+      expect(result[RouteUtils.paramCc], ['c@d.e']);
+    });
+
     test('a /mailto url whose nested mailto has a field that does not decode keeps the other fields', () {
       final result = RouteUtils.parseMapMailtoFromUri(
         'https://example.com/mailto/?uri=mailto:a@b.c?subject=%ff&body=Hi');
