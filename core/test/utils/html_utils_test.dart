@@ -1,7 +1,6 @@
 import 'package:core/presentation/utils/html_transformer/dom/image_transformers.dart';
 import 'package:core/utils/html/html_utils.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:html/parser.dart' show parse;
 
 void main() {
   const imageTransformer = ImageTransformer();
@@ -1046,8 +1045,10 @@ void main() {
       }
 
       // plaintext has no end tag: what follows it is text to the end.
-      final out = HtmlUtils.wrapPlainTextLinks('<plaintext>https://example.com');
-      expect(parse(out).querySelectorAll('a'), isEmpty);
+      expect(
+        HtmlUtils.wrapPlainTextLinks('<plaintext>https://example.com'),
+        '<plaintext>https://example.com</plaintext>',
+      );
     });
 
     test('Do not wrap javascript: and data:', () {
