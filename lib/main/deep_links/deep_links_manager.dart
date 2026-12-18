@@ -52,8 +52,7 @@ class DeepLinksManager with OpenAppDeepLinkHandlerMixin {
 
   DeepLinkData? parseDeepLink(String url) {
     try {
-      final decodedUrl = Uri.decodeFull(url);
-      final uri = Uri.parse(decodedUrl);
+      final uri = _parseDeepLinkUri(url);
       log('DeepLinksManager::parseDeepLink: host = ${uri.host}');
       final action = uri.host;
 
@@ -70,6 +69,11 @@ class DeepLinksManager with OpenAppDeepLinkHandlerMixin {
       return null;
     }
   }
+
+  /// queryParameters decodes each value once: decoding the whole link first
+  /// would turn an encoded `#`, `&`, `=`, `+` or `%` of a token or server URL
+  /// into a delimiter.
+  static Uri _parseDeepLinkUri(String url) => Uri.parse(url);
 
   Future<void> handleDeepLinksWhenAppTerminated({
     required OnDeepLinkSuccessCallback onSuccessCallback,
