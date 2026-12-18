@@ -399,7 +399,36 @@ void main() {
       final result = RouteUtils.parseMapMailtoFromUri(
         'https://example.com/mailto?a=1&uri=https://example.com/mailto?b=2%26uri=mailto:test@example.com?subject=Hello');
 
-      expect(result[RouteUtils.paramRouteName], AppRoutes.mailtoURL);
+      expectParsedMailto(result, address: 'test@example.com', subject: 'Hello');
+    });
+
+    test('should keep an encoded "&uri=" of a nested mailto subject in the subject', () {
+      final result = RouteUtils.parseMapMailtoFromUri(
+        'https://example.com/mailto?uri=mailto:a@b.c?subject=x%26uri=y');
+
+      expectParsedMailto(result, address: 'a@b.c', subject: 'x&uri=y');
+    });
+
+    group('should parse a chain of nested /mailto urls in linear time', () {
+      const page = 'https://example.com/mailto';
+      final chains = {
+        'with a bare uri key': '${'$page?uri=' * 5000}mailto:a@b.c?subject=x',
+        'with a percent-encoded uri key': '${'$page?u%72i=' * 5000}mailto:a@b.c?subject=x',
+        'encoded once': '$page?uri=${Uri.encodeComponent('$page?uri=') * 5000}mailto%3Aa%40b.c%3Fsubject%3Dx',
+      };
+
+      chains.forEach((name, url) {
+        test(name, () {
+          final stopwatch = Stopwatch()..start();
+
+          final result = RouteUtils.parseMapMailtoFromUri(url);
+
+          expectParsedMailto(result, address: 'a@b.c', subject: 'x');
+          // Linear parsing takes milliseconds; one parse per level of a
+          // 5000-level chain takes seconds.
+          expect(stopwatch.elapsed, lessThan(const Duration(seconds: 2)));
+        });
+      });
     });
 
     test('should parse a 100 KB chain of nested /mailto urls in linear time', () {

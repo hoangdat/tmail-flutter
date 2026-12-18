@@ -300,8 +300,8 @@ abstract class RouteUtils {
       mapMailto[paramBcc] = bcc;
       mapMailto[paramSubject] = subject;
       mapMailto[paramBody] = body;
-    } else if (parsedMailToUri?.path == "/$mailtoPrefix" || parsedMailToUri?.path == "/$mailtoPrefix/") {
-      final queryParameters = _queryParametersOf(parsedMailToUri!);
+    } else if (parsedMailToUri != null && parsedMailToUri.isMailtoPage) {
+      final queryParameters = _queryParametersOf(parsedMailToUri);
       final uriPrefixQueryParam = queryParameters[uriPrefix] ?? '';
       final uriFromUriPrefixQueryParam = Uri.tryParse(uriPrefixQueryParam);
       if (uriFromUriPrefixQueryParam != null &&
@@ -342,15 +342,21 @@ abstract class RouteUtils {
     return mapMailto;
   }
 
-  static final RegExp _uriQueryParameterStart = RegExp(r'[?&]uri=');
-
   /// The nested mailto keeps its own `&` parameters
   /// (`/mailto?uri=mailto:a@b.c?subject=x&body=y`), so it is the raw rest of
   /// the URL after the last `uri=`, whether `uri` comes first in the query or
-  /// not. Being shorter than [url], it cannot make the parsing recurse forever.
+  /// not. Jumping to the last `uri=` reads a chain of nested /mailto URLs in
+  /// one step, and being shorter than [url], it cannot recurse forever.
+  ///
+  /// Only when that rest is itself a /mailto URL without a `uri` key, the
+  /// nested URL hid its `uri` key behind an encoded `&`
+  /// (`/mailto?uri=https://host/mailto?b=2%26uri=mailto:a@b.c`): the same
+  /// rule then reads the decoded value.
   static String _nestedMailtoUri(String url, String decodedUriParameter) {
-    final match = _uriQueryParameterStart.allMatches(url).lastOrNull;
-    return match == null ? decodedUriParameter : url.substring(match.end);
+    final rawRest = url.restAfterLastUriKey;
+    if (rawRest == null) return decodedUriParameter;
+    if (Uri.tryParse(rawRest)?.isMailtoPageWithoutUriKey != true) return rawRest;
+    return decodedUriParameter.restAfterLastUriKey ?? rawRest;
   }
 
   // Only a fully encoded URI (`mailto:a%40b.com%3Fsubject=x`) is decoded here;
@@ -425,6 +431,8 @@ abstract class RouteUtils {
   }
 }
 
+final RegExp _uriQueryParameterStart = RegExp(r'[?&]uri=');
+
 final RegExp _encodedAddressSeparator = RegExp(r',|%2C', caseSensitive: false);
 
 extension _MailtoDecoding on String {
@@ -457,4 +465,19 @@ extension _MailtoDecoding on String {
       .nonNulls
       .toList();
   }
+}
+
+extension _NestedMailtoUri on String {
+  String? get restAfterLastUriKey {
+    final match = _uriQueryParameterStart.allMatches(this).lastOrNull;
+    return match == null ? null : substring(match.end);
+  }
+}
+
+extension _MailtoPage on Uri {
+  bool get isMailtoPage =>
+      path == '/${RouteUtils.mailtoPrefix}' || path == '/${RouteUtils.mailtoPrefix}/';
+
+  bool get isMailtoPageWithoutUriKey =>
+      isMailtoPage && !RouteUtils._queryParametersOf(this).containsKey(RouteUtils.uriPrefix);
 }
