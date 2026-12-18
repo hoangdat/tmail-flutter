@@ -52,13 +52,24 @@ class StandardizeHtmlSanitizingTransformers extends TextTransformer {
       return fragment.outerHtml;
     } catch (e) {
       log('Failed to strip contenteditable attribute from HTML: $e');
-      // Fail closed: drop contenteditable everywhere, the card included.
+      return _sanitizeWithoutContentEditable(html);
+    }
+  }
+
+  /// Fail closed: drop contenteditable everywhere, the card included. The
+  /// sanitizer parses with the same parser that just threw, so a second
+  /// failure returns no content rather than escaping [process].
+  String _sanitizeWithoutContentEditable(String html) {
+    try {
       return _sanitizer.process(
         inputHtml: html,
         allowAttributes: allowAttributes
             ?.where((attribute) => attribute != _contentEditableAttribute)
             .toList(),
       );
+    } catch (e) {
+      log('Failed to sanitize HTML without contenteditable: $e');
+      return '';
     }
   }
 }
