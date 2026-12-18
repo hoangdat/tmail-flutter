@@ -35,6 +35,13 @@ class ActiveHtmlContentStripper {
     try {
       final fragment = parser.parseFragment(html);
 
+      // plaintext has no end tag: the one written on serialization would come
+      // back as text. It holds the rest of the message (text, signature,
+      // quote), so it is unwrapped to text, as the code view sanitizer does.
+      for (final element in fragment.querySelectorAll('plaintext')) {
+        element.replaceWith(Text(element.text));
+      }
+
       for (final element in fragment.querySelectorAll(_activeElements)) {
         element.remove();
       }

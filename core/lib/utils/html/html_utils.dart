@@ -1085,6 +1085,14 @@ class HtmlUtils {
     'iframe',
     'code',
     'pre',
+    // Content read as text, not markup, by the recipient's parser.
+    'title',
+    'textarea',
+    'xmp',
+    'noembed',
+    'noframes',
+    'noscript',
+    'plaintext',
   };
 
   static void _processNode(dom.Node node, RegExp urlRegex) {

@@ -1036,6 +1036,21 @@ void main() {
       expect(out, isNot(contains('<code><a ')));
     });
 
+    test('Do not wrap in elements whose content the recipient reads as text', () {
+      for (final tag in ['title', 'textarea', 'xmp', 'noembed', 'noframes', 'noscript']) {
+        final html = '<$tag>https://example.com/a?b=c</$tag>';
+        final out = HtmlUtils.wrapPlainTextLinks(html);
+
+        expect(out, html, reason: '<$tag> content must stay text');
+      }
+
+      // plaintext has no end tag: what follows it is text to the end.
+      expect(
+        HtmlUtils.wrapPlainTextLinks('<plaintext>https://example.com'),
+        '<plaintext>https://example.com</plaintext>',
+      );
+    });
+
     test('Do not wrap javascript: and data:', () {
       const html = 'javascript:alert(1) and data:text/html;base64,AAAA';
       final out = HtmlUtils.wrapPlainTextLinks(html);
