@@ -92,12 +92,12 @@ void main() {
       expect(result.bccMailAddresses, isEmpty);
     });
 
-    test('should handle exceptions gracefully', () {
+    test('should drop a recipient whose escape does not decode', () {
       const invalidMailtoLink = 'mailto:invalid-link, mailto:%E0%A4%A';
 
       final result = EmailUtils.extractRecipientsFromMailtoLink(invalidMailtoLink);
 
-      expect(result.toMailAddresses, isEmpty);
+      expect(result.toMailAddresses.map((address) => address.email), ['invalid-link']);
       expect(result.ccMailAddresses, isEmpty);
       expect(result.bccMailAddresses, isEmpty);
     });
