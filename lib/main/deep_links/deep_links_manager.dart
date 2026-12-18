@@ -72,13 +72,8 @@ class DeepLinksManager with OpenAppDeepLinkHandlerMixin {
 
   /// queryParameters decodes each value once: decoding the whole link first
   /// would turn an encoded `#`, `&`, `=`, `+` or `%` of a token or server URL
-  /// into a delimiter. Only a link encoded as a whole, whose query is hidden
-  /// in the host (`twakemail.mobile://openapp%3Faccess_token%3D...`), is
-  /// decoded before parsing.
-  static Uri _parseDeepLinkUri(String url) {
-    final uri = Uri.parse(url);
-    return uri.hasQuery ? uri : Uri.parse(Uri.decodeFull(url));
-  }
+  /// into a delimiter.
+  static Uri _parseDeepLinkUri(String url) => Uri.parse(url);
 
   Future<void> handleDeepLinksWhenAppTerminated({
     required OnDeepLinkSuccessCallback onSuccessCallback,

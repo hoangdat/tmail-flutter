@@ -117,22 +117,24 @@ void main() {
         expect(result!.username, '?>?>>>@b.com');
       });
 
-      test('SHOULD parse an openApp link encoded as a whole', () {
-        final link = 'twakemail.mobile://openapp'
-          '${Uri.encodeComponent('?access_token=token123&registrationUrl=https://sign-up.twake.app')}';
+      test('SHOULD NOT read an openApp link encoded as a whole as a sign-in link', () {
+        // The app passes parseDeepLink the Uri that app_links parsed.
+        final encodedQuery = Uri.encodeComponent('?access_token=AbC&username=YUBhLmFh'
+          '&registrationUrl=https://sign-up.twake.app&jmapUrl=https://jmap.twake.app');
+        final link = Uri.parse('twakemail.mobile://openApp$encodedQuery').toString();
 
-        final result = deepLinkManager.parseDeepLink(link) as OpenAppDeepLinkData?;
+        final result = deepLinkManager.parseDeepLink(link);
 
-        expect(result, isNotNull);
-        expect(result!.accessToken, 'token123');
-        expect(result.registrationUrl, 'https://sign-up.twake.app');
+        expect(result?.actionType, DeepLinkActionType.unknown);
       });
 
-      test('SHOULD returns null for exception during parsing', () {
+      test('SHOULD return an unknown link for a malformed link', () {
+        // Uri.parse accepts the stray '%' now that the link is not decoded
+        // first; every caller handles an unknown link like a null one.
         const url = 'twake://malformedurl%';
         final result = deepLinkManager.parseDeepLink(url);
 
-        expect(result, isNull);
+        expect(result?.actionType, DeepLinkActionType.unknown);
       });
     });
 
