@@ -122,13 +122,25 @@ void main() {
 
     // plaintext has no end tag, so its serialized end tag would come back
     // as text and add one literal "</plaintext>" at each pass.
-    test('SHOULD remove plaintext elements, so that stripping again changes nothing', () {
-      for (final html in ['<p>Hi</p><PLAINTEXT>', '<p>Hi</p><plaintext>hello']) {
+    test('SHOULD unwrap plaintext elements, so that stripping again changes nothing', () {
+      for (final (html, expected) in [
+        ('<p>Hi</p><PLAINTEXT>', '<p>Hi</p>'),
+        ('<p>Hi</p><plaintext>hello', '<p>Hi</p>hello'),
+      ]) {
         final out = strip(html);
 
-        expect(out, '<p>Hi</p>');
+        expect(out, expected);
         expect(strip(out), out);
       }
+    });
+
+    test('SHOULD keep what follows plaintext as text, not as markup', () {
+      const html = '<p>Hi</p><plaintext>Regards <b>Bob</b><blockquote>quoted</blockquote>';
+
+      expect(
+        strip(html),
+        '<p>Hi</p>Regards &lt;b&gt;Bob&lt;/b&gt;&lt;blockquote&gt;quoted&lt;/blockquote&gt;',
+      );
     });
 
     test('SHOULD keep benign HTML unchanged', () {

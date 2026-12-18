@@ -15,12 +15,9 @@ class ActiveHtmlContentStripper {
   // can animate an href to a javascript: URL, and the html package and
   // browsers disagree on which of their raw-text children (e.g. style under
   // mglyph) hold text or live markup.
-  // plaintext is removed, as the paste sanitizer does, because it has no end
-  // tag: the one written on serialization would come back as text.
   static const _activeElements =
       'script,iframe,frame,frameset,object,embed,applet,meta,base,link,'
-      'form,input,button,textarea,select,noscript,template,portal,svg,math,'
-      'plaintext';
+      'form,input,button,textarea,select,noscript,template,portal,svg,math';
 
   static const _urlAttributes = {
     'href', 'src', 'xlink:href', 'action', 'formaction', 'background',
@@ -37,6 +34,13 @@ class ActiveHtmlContentStripper {
 
     try {
       final fragment = parser.parseFragment(html);
+
+      // plaintext has no end tag: the one written on serialization would come
+      // back as text. It holds the rest of the message (text, signature,
+      // quote), so it is unwrapped to text, as the code view sanitizer does.
+      for (final element in fragment.querySelectorAll('plaintext')) {
+        element.replaceWith(Text(element.text));
+      }
 
       for (final element in fragment.querySelectorAll(_activeElements)) {
         element.remove();
