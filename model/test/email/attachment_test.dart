@@ -64,6 +64,31 @@ void main() {
         // assert
         expect(result, 'http://localhost/download/1/some-blob-id/ti%C3%AAu%20%C4%91%E1%BB%81%20attachment?name=ti%C3%AAu%20%C4%91%E1%BB%81%20attachment&type=application%2Foctet-stream');
       });
+
+      for (final name in ['.', '..']) {
+        test('should keep the blob segment when the name is "$name" in the url path', () {
+          final attachment = Attachment(
+            blobId: Id('some-blob-id'),
+            name: name,
+            type: MediaType.parse('application/octet-stream'),
+          );
+
+          final result = attachment.getDownloadUrl(baseDownloadUrl, accountId);
+
+          expect(
+            Uri.parse(result).normalizePath().path,
+            '/download/1/some-blob-id/unknown-attachment',
+          );
+        });
+      }
+
+      test('should keep a name of three dots in the url', () {
+        final attachment = Attachment(blobId: Id('some-blob-id'), name: '...');
+
+        final result = attachment.getDownloadUrl('http://localhost/download/{accountId}/{blobId}/{name}', accountId);
+
+        expect(result, 'http://localhost/download/1/some-blob-id/...');
+      });
     });
 
     group('generateFileName:', () {

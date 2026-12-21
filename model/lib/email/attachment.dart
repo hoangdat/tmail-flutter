@@ -70,10 +70,17 @@ class Attachment with EquatableMixin {
     final downloadUri = downloadUriTemplate.expand({
       'accountId' : accountId.id.value,
       'blobId' : '${blobId?.value}',
-      'name' : name ?? '',
+      'name' : _urlSafeName(),
       'type' : type?.mimeType ?? '',
     });
     return downloadUri;
+  }
+
+  // `{name}` may sit in the URL path, where '.' and '..' are dot segments that
+  // drop the blob segment. The name is only a hint for the server, so use the default.
+  String _urlSafeName() {
+    final rawName = name ?? '';
+    return rawName == '.' || rawName == '..' ? _defaultName : rawName;
   }
 
   String generateFileName() => _withMeaningfulContent(_sanitizedFileName());
