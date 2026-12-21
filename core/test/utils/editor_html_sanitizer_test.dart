@@ -48,6 +48,14 @@ void main() {
       expect(out, isNot(contains('contenteditable="true"')));
     });
 
+    test('SHOULD drop contenteditable WHEN foreign content re-parents the element', () {
+      final out = EditorHtmlSanitizer.sanitize(
+        '<math><mtext><table><mglyph><style><img src=x onerror=alert(1)><DIV CONTENTEDITABLE>',
+      );
+
+      expect(out.toLowerCase(), isNot(contains('contenteditable')));
+    });
+
     test('SHOULD return empty content unchanged', () {
       expect(EditorHtmlSanitizer.sanitize(''), '');
       expect(EditorHtmlSanitizer.sanitize('   '), '   ');

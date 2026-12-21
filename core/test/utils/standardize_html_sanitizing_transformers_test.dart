@@ -214,6 +214,58 @@ void main() {
             driveCardTransformer.process(html, htmlEscape).trim(),
             equals('<div>editable island</div>'));
       });
+
+      for (final html in [
+        '<STYLE><DIV><DIV><DIV><!--</style><SCRIPT></STYLE ><DIV CONTENTEDITABLE>',
+        '<math><mtext><table><mglyph><style><img src=x onerror=alert(1)><DIV CONTENTEDITABLE>',
+        '<form><math><mtext></form><form><mglyph><style></math><img src onerror=alert(1)>'
+            'TRUE<center/contenteditable=""></body><script>x</script>',
+      ]) {
+        test('SHOULD strip contenteditable FROM elements the sanitizer re-parents WHEN allowAttributes opts in: $html', () {
+          const driveCardTransformer =
+              StandardizeHtmlSanitizingTransformers(allowAttributes: ['contenteditable']);
+          expect(
+              driveCardTransformer.process(html, htmlEscape).toLowerCase(),
+              isNot(contains('contenteditable')));
+        });
+      }
+
+      test('SHOULD keep the Drive card guard and strip the div WHEN a comment inside style turns text into an editable div', () {
+        const driveCardTransformer =
+            StandardizeHtmlSanitizingTransformers(allowAttributes: ['contenteditable']);
+        const html = '<STYLE><!--</style><SCRIPT></STYLE ><DIV CONTENTEDITABLE></DIV>'
+            '<a href="https://example.com" class="tmail-file-link-card" contenteditable="false">card</a>';
+
+        expect(
+            driveCardTransformer.process(html, htmlEscape).trim(),
+            equals('<div></div><a href="https://example.com" class="tmail-file-link-card" contenteditable="false">card</a>'));
+      });
+
+      test('SHOULD drop contenteditable everywhere AND keep the content WHEN the strip parser throws', () {
+        final failingStripTransformer = StandardizeHtmlSanitizingTransformers(
+          allowAttributes: const ['contenteditable'],
+          parseHtmlFragment: (_) => throw StateError('parser failure'),
+        );
+        const html = '<div>body</div>'
+            '<a href="https://example.com" class="tmail-file-link-card" contenteditable="false">card</a>';
+
+        expect(
+            failingStripTransformer.process(html, htmlEscape).trim(),
+            equals('<div>body</div><a href="https://example.com" class="tmail-file-link-card">card</a>'));
+      });
+
+      test('SHOULD build the fallback from the input, not from the sanitized output, WHEN the strip parser throws', () {
+        final failingStripTransformer = StandardizeHtmlSanitizingTransformers(
+          allowAttributes: const ['contenteditable'],
+          parseHtmlFragment: (_) => throw StateError('parser failure'),
+        );
+        const html = '<a href="https://a.b" class="tmail-file-link-card" contenteditable="false">c</a>'
+            '<svg><desc><b contenteditable=1>q';
+
+        expect(
+            failingStripTransformer.process(html, htmlEscape).trim(),
+            equals('<a href="https://a.b" class="tmail-file-link-card">c</a><svg><b>q</b></svg>'));
+      });
     });
 
     group('Unknown tags, structural tags – unwrap or preserve safely', () {
