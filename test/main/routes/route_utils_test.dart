@@ -401,6 +401,12 @@ void main() {
       expectParsedMailto(result, address: 'a%zz@b.c');
     });
 
+    test('a fully encoded mailto link with a stray "%" keeps its query out of the address', () {
+      final result = RouteUtils.parseMapMailtoFromUri('mailto:a%40b.com%3Fsubject%3Dx%');
+
+      expectParsedMailto(result, address: 'a@b.com', subject: 'x%');
+    });
+
     test('a /mailto url whose nested mailto has a field that does not decode keeps the other fields', () {
       final result = RouteUtils.parseMapMailtoFromUri(
         'https://example.com/mailto/?uri=mailto:a@b.c?subject=%ff&body=Hi');

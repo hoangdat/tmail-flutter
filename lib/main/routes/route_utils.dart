@@ -364,9 +364,13 @@ abstract class RouteUtils {
   }
 
   // Only a fully encoded URI (`mailto:a%40b.com%3Fsubject=x`) is decoded here;
-  // otherwise queryParameters decodes each value once (RFC 6068).
+  // otherwise queryParameters decodes each value once (RFC 6068). A `%` that
+  // starts no escape is escaped first, so one stray `%` does not keep the
+  // whole link encoded.
   static String _decodeFullyEncodedMailtoUri(String mailtoUri) =>
-      mailtoUri.contains('?') ? mailtoUri : mailtoUri.decodeOrRawWith(Uri.decodeFull);
+      mailtoUri.contains('?')
+        ? mailtoUri
+        : mailtoUri.escapeStrayPercent().decodeOrRawWith(Uri.decodeFull);
 
   static const Set<String> _addressKeys = {paramTo, paramCc, paramBcc};
 
