@@ -484,6 +484,34 @@ void main() {
       expectParsedMailto(result, address: 'a@b.c');
     });
 
+    test('a mailto link with a raw non-ASCII letter does not throw', () {
+      final result = RouteUtils.parseMapMailtoFromUri('mailto:jörg@exämple.de');
+
+      expectParsedMailto(result, address: 'jörg@exämple.de');
+    });
+
+    test('a fully encoded mailto link escapes only a "%" without two hex digits after it', () {
+      expectParsedMailto(
+        RouteUtils.parseMapMailtoFromUri('mailto:a%2@b.c%3Fsubject%3Dx'),
+        address: 'a%2@b.c',
+        subject: 'x',
+      );
+      expectParsedMailto(
+        RouteUtils.parseMapMailtoFromUri('mailto:a%40b.c%3fsubject%3dx%'),
+        address: 'a@b.c',
+        subject: 'x%',
+      );
+    });
+
+    test('a /mailto url wrapping a /mailto page without a uri key reads that page', () {
+      final result = RouteUtils.parseMapMailtoFromUri(
+        'https://example.com/mailto?uri=https://example.com/mailto?to=a%2540b.c');
+
+      // The raw rest is parsed once: reading the already decoded value
+      // would decode the address a second time into `a@b.c`.
+      expectParsedMailto(result, address: 'a%40b.c');
+    });
+
     group('should parse a chain of nested /mailto urls in linear time', () {
       const page = 'https://example.com/mailto';
       final chains = {
