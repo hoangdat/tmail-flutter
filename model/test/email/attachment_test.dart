@@ -64,6 +64,42 @@ void main() {
         // assert
         expect(result, 'http://localhost/download/1/some-blob-id/ti%C3%AAu%20%C4%91%E1%BB%81%20attachment?name=ti%C3%AAu%20%C4%91%E1%BB%81%20attachment&type=application%2Foctet-stream');
       });
+
+      for (final name in ['.', '..']) {
+        test('should keep the blob segment when the name is "$name" in the url path', () {
+          final attachment = Attachment(
+            blobId: Id('some-blob-id'),
+            name: name,
+            type: MediaType.parse('application/octet-stream'),
+          );
+
+          final result = attachment.getDownloadUrl(baseDownloadUrl, accountId);
+
+          expect(
+            Uri.parse(result).normalizePath().path,
+            '/download/1/some-blob-id/unknown-attachment',
+          );
+        });
+      }
+
+      test('should leave the name empty in the url when the attachment has no name', () {
+        final attachment = Attachment(
+          blobId: Id('some-blob-id'),
+          type: MediaType.parse('application/octet-stream'),
+        );
+
+        final result = attachment.getDownloadUrl(baseDownloadUrl, accountId);
+
+        expect(result, 'http://localhost/download/1/some-blob-id/?name=&type=application%2Foctet-stream');
+      });
+
+      test('should keep a name of three dots in the url', () {
+        final attachment = Attachment(blobId: Id('some-blob-id'), name: '...');
+
+        final result = attachment.getDownloadUrl('http://localhost/download/{accountId}/{blobId}/{name}', accountId);
+
+        expect(result, 'http://localhost/download/1/some-blob-id/...');
+      });
     });
 
     group('generateFileName:', () {
@@ -200,6 +236,25 @@ void main() {
         );
 
         expect(attachment.generateFileName(), 'unknown-attachment');
+      });
+
+      for (final name in ['.', '..', ' . ', ' .. ', '\u202E..']) {
+        test('should return default name instead of the dot segment "$name"', () {
+          final attachment = Attachment(name: name);
+
+          expect(attachment.generateFileName(), 'unknown-attachment');
+          expect(attachment.generateFileSystemName(), 'unknown-attachment');
+        });
+      }
+
+      test('should return default name when shortening leaves only ".."', () {
+        final attachment = Attachment(name: '..${'\u3000' * 90}x');
+
+        expect(attachment.generateFileSystemName(), 'unknown-attachment');
+      });
+
+      test('should keep a name of three dots', () {
+        expect(Attachment(name: '...').generateFileSystemName(), '...');
       });
 
       group('generateFileSystemName when the name is over 255 UTF-8 bytes:', () {
