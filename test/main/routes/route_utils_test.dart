@@ -444,6 +444,20 @@ void main() {
       expectParsedMailto(result, address: 'a@b.c', subject: 'x&uri=y');
     });
 
+    test('a /mailto url keeps a nested address with a non-ASCII letter', () {
+      final result = RouteUtils.parseMapMailtoFromUri(
+        'https://example.com/mailto?uri=mailto:j%C3%B6rg@b.c');
+
+      expectParsedMailto(result, address: 'jörg@b.c');
+    });
+
+    test('a /mailto url keeps a nested address with a raw non-ASCII letter', () {
+      final result = RouteUtils.parseMapMailtoFromUri(
+        'https://example.com/mailto?uri=mailto:jörg@b.c');
+
+      expectParsedMailto(result, address: 'jörg@b.c');
+    });
+
     group('should parse a chain of nested /mailto urls in linear time', () {
       const page = 'https://example.com/mailto';
       final chains = {

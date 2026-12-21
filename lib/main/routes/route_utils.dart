@@ -443,6 +443,8 @@ final RegExp _uriQueryParameterStart = RegExp(r'[?&]uri=');
 
 final RegExp _strayPercent = RegExp(r'%(?![0-9a-fA-F]{2})');
 
+final RegExp _percentEscapeRun = RegExp(r'(?:%[0-9a-fA-F]{2})+');
+
 final RegExp _encodedAddressSeparator = RegExp(r',|%2C', caseSensitive: false);
 
 extension _MailtoDecoding on String {
@@ -456,8 +458,11 @@ extension _MailtoDecoding on String {
 
   /// A `%` that starts no escape is a literal percent (`a%zz@b.c`), so only a
   /// real escape that does not decode (`%E0%A4`) makes an address undecodable.
-  bool get isDecodable =>
-      escapeStrayPercent().tryDecodeWith(Uri.decodeComponent) != null;
+  /// Only the escape runs are checked, as `Uri.decodeComponent` throws on a
+  /// raw non-ASCII letter (`j%C3%B6rg@b.c` is `jörg@b.c`, a valid address).
+  bool get isDecodable => _percentEscapeRun
+      .allMatches(this)
+      .every((run) => run[0]!.tryDecodeWith(Uri.decodeComponent) != null);
 
   String? tryDecodeWith(String Function(String) decode) {
     try {
