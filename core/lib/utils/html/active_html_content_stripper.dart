@@ -25,6 +25,8 @@ class ActiveHtmlContentStripper {
     'dynsrc',
   };
 
+  static const _maxPlaintextRounds = 16;
+  static final _plaintextEndTag = RegExp('</plaintext>', caseSensitive: false);
   static final _ignoredUrlCharacters = RegExp(r'[\u0000- \u007f-\u009f]');
   static final _scriptSchemes = RegExp(r'^(javascript|vbscript|livescript|mocha):');
   static final _rasterDataImage = RegExp(r'^data:image/(png|jpe?g|gif|webp|bmp);');
@@ -34,6 +36,8 @@ class ActiveHtmlContentStripper {
 
     try {
       final fragment = parser.parseFragment(html);
+
+      _unwrapPlaintext(fragment);
 
       for (final element in fragment.querySelectorAll(_activeElements)) {
         element.remove();
@@ -47,6 +51,35 @@ class ActiveHtmlContentStripper {
     } catch (e) {
       logWarning('ActiveHtmlContentStripper::strip: Exception = $e');
       return html;
+    }
+  }
+
+  // plaintext has no end tag, so everything after it is its text, the end tag
+  // an earlier serialization wrote (editor, signature pass, saved draft)
+  // included. The text before that end tag is unwrapped to text and what
+  // follows it is parsed back as markup, so the passes after this one see it.
+  // A tail can hold another plaintext element, and each round parses the
+  // whole tail again: the rounds are capped, and the text left after the last
+  // one stays text, end tags included, which is never active.
+  static void _unwrapPlaintext(DocumentFragment fragment) {
+    for (var round = 0; round < _maxPlaintextRounds; round++) {
+      final element = fragment.querySelector('plaintext');
+      if (element == null) return;
+
+      final text = element.text;
+      final endTag = _plaintextEndTag.firstMatch(text);
+      final parent = element.parentNode!;
+      if (endTag != null) {
+        parent.nodes.insertAll(
+          parent.nodes.indexOf(element) + 1,
+          parser.parseFragment(text.substring(endTag.end)).nodes.toList(),
+        );
+      }
+      element.replaceWith(Text(endTag == null ? text : text.substring(0, endTag.start)));
+    }
+
+    for (final element in fragment.querySelectorAll('plaintext')) {
+      element.replaceWith(Text(element.text));
     }
   }
 

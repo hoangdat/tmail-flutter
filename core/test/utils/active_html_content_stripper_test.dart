@@ -1,6 +1,8 @@
 import 'package:core/utils/html/active_html_content_stripper.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'redos_test_utils.dart';
+
 void main() {
   group('ActiveHtmlContentStripper.strip', () {
     String strip(String html) => ActiveHtmlContentStripper.strip(html);
@@ -118,6 +120,82 @@ void main() {
         expect(out, contains('<p>Hi</p>'));
         expect(out.toLowerCase(), isNot(contains('onerror')));
       }
+    });
+
+    // plaintext has no end tag, so its serialized end tag would come back
+    // as text and add one literal "</plaintext>" at each pass.
+    test('SHOULD unwrap plaintext elements, so that stripping again changes nothing', () {
+      for (final (html, expected) in [
+        ('<p>Hi</p><PLAINTEXT>', '<p>Hi</p>'),
+        ('<p>Hi</p><plaintext>hello', '<p>Hi</p>hello'),
+      ]) {
+        final out = strip(html);
+
+        expect(out, expected);
+        expect(strip(out), out);
+      }
+    });
+
+    test('SHOULD not keep the plaintext end tag an earlier serialization wrote', () {
+      for (final (html, expected) in [
+        ('<p>Hi</p><plaintext>hello</plaintext>', '<p>Hi</p>hello'),
+        ('<p>Hi</p><plaintext>hello</plaintext></plaintext>', '<p>Hi</p>hello'),
+        ('<p>Hi</p><plaintext>hello</PLAINTEXT><b>x</b>', '<p>Hi</p>hello<b>x</b>'),
+        (
+          '<div>Body<plaintext>typed</plaintext></div><div class="tmail-signature">-- Bob</div>',
+          '<div>Bodytyped<div class="tmail-signature">-- Bob</div></div>',
+        ),
+      ]) {
+        final out = strip(html);
+
+        expect(out, expected);
+        expect(strip(out), out);
+      }
+    });
+
+    test('SHOULD remove active content that follows the plaintext end tag', () {
+      final out = strip(
+        '<plaintext>x</plaintext><script>alert(1)</script><img src=x onerror=a()>'
+        '<plaintext>y</plaintext><iframe src="https://x"></iframe>',
+      ).toLowerCase();
+
+      expect(out, isNot(contains('<script')));
+      expect(out, isNot(contains('onerror')));
+      expect(out, isNot(contains('<iframe')));
+      expect(out, isNot(contains('plaintext')));
+      expect(out, startsWith('x<img'));
+    });
+
+    test('SHOULD unwrap 16 plaintext elements and keep the rest as text', () {
+      final out = strip('${'<plaintext>a</plaintext>' * 17}<b>b</b>');
+
+      expect(out, '${'a' * 16}a&lt;/plaintext&gt;&lt;b&gt;b&lt;/b&gt;');
+      expect(strip(out), out);
+    });
+
+    test('SHOULD unwrap a long chain of plaintext elements in linear time', () {
+      for (final html in [
+        '<plaintext>a</plaintext>' * 1000,
+        '<plaintext>${'</plaintext><plaintext>' * 1000}',
+      ]) {
+        final out = expectFastResult(
+          () => strip('$html<script>alert(1)</script>'),
+          budgetMs: 1000,
+        );
+
+        expect(out.toLowerCase(), isNot(contains('<script')));
+        expect(out.toLowerCase(), isNot(contains('<plaintext')));
+        expect(strip(out), out);
+      }
+    });
+
+    test('SHOULD keep what follows plaintext as text, not as markup', () {
+      const html = '<p>Hi</p><plaintext>Regards <b>Bob</b><blockquote>quoted</blockquote>';
+
+      expect(
+        strip(html),
+        '<p>Hi</p>Regards &lt;b&gt;Bob&lt;/b&gt;&lt;blockquote&gt;quoted&lt;/blockquote&gt;',
+      );
     });
 
     test('SHOULD keep benign HTML unchanged', () {
