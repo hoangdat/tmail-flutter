@@ -309,7 +309,11 @@ abstract class RouteUtils {
         return parseMapMailtoFromUri(_nestedMailtoUri(mailtoUri!, uriPrefixQueryParam));
       }
       final to = {
-        ...?queryParameters[uriPrefix]?.split('$mailtoPrefix:').last.split(ADDRESS_SEPARATOR),
+        ...?queryParameters[uriPrefix]
+          ?.split('$mailtoPrefix:')
+          .last
+          .split(ADDRESS_SEPARATOR)
+          .where((address) => address.isDecodable),
         ...?queryParameters[paramTo]?.split(ADDRESS_SEPARATOR)
       }.toList();
       final cc = {
@@ -433,6 +437,8 @@ abstract class RouteUtils {
 
 final RegExp _uriQueryParameterStart = RegExp(r'[?&]uri=');
 
+final RegExp _strayPercent = RegExp(r'%(?![0-9a-fA-F]{2})');
+
 final RegExp _encodedAddressSeparator = RegExp(r',|%2C', caseSensitive: false);
 
 extension _MailtoDecoding on String {
@@ -441,6 +447,13 @@ extension _MailtoDecoding on String {
   /// the other fields of the link still reach the composer.
   String decodeOrRawWith(String Function(String) decode) =>
       tryDecodeWith(decode) ?? this;
+
+  String escapeStrayPercent() => replaceAll(_strayPercent, '%25');
+
+  /// A `%` that starts no escape is a literal percent (`a%zz@b.c`), so only a
+  /// real escape that does not decode (`%E0%A4`) makes an address undecodable.
+  bool get isDecodable =>
+      escapeStrayPercent().tryDecodeWith(Uri.decodeComponent) != null;
 
   String? tryDecodeWith(String Function(String) decode) {
     try {

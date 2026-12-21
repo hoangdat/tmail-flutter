@@ -372,6 +372,27 @@ void main() {
       expect(result[RouteUtils.paramCc], ['c@d.e']);
     });
 
+    test('a /mailto url drops a nested address whose escape does not decode', () {
+      final result = RouteUtils.parseMapMailtoFromUri(
+        'https://example.com/mailto?uri=mailto:a@b.c,%E0%A4%A');
+
+      expectParsedMailto(result, address: 'a@b.c');
+    });
+
+    test('a /mailto url from the protocol handler drops a nested address whose escape does not decode', () {
+      final result = RouteUtils.parseMapMailtoFromUri(
+        'https://example.com/mailto?uri=mailto%3Aa%40b.c%2C%25E0%25A4%25A');
+
+      expectParsedMailto(result, address: 'a@b.c');
+    });
+
+    test('a /mailto url keeps a nested address with a literal percent that starts no escape', () {
+      final result = RouteUtils.parseMapMailtoFromUri(
+        'https://example.com/mailto?uri=mailto:a%25zz@b.c');
+
+      expectParsedMailto(result, address: 'a%zz@b.c');
+    });
+
     test('a /mailto url whose nested mailto has a field that does not decode keeps the other fields', () {
       final result = RouteUtils.parseMapMailtoFromUri(
         'https://example.com/mailto/?uri=mailto:a@b.c?subject=%ff&body=Hi');
