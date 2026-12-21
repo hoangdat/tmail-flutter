@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:core/presentation/utils/html_transformer/base/text_transformer.dart';
 import 'package:core/presentation/utils/html_transformer/sanitize_html.dart';
 import 'package:core/utils/app_logger.dart';
+import 'package:html/dom.dart' show DocumentFragment;
 import 'package:html/parser.dart' show parseFragment;
 
 class StandardizeHtmlSanitizingTransformers extends TextTransformer {
@@ -12,7 +13,14 @@ class StandardizeHtmlSanitizingTransformers extends TextTransformer {
 
   final List<String>? allowAttributes;
 
-  const StandardizeHtmlSanitizingTransformers({this.allowAttributes});
+  /// Parses the sanitized output to strip `contenteditable`; injectable so the
+  /// fail-closed fallback can be exercised with a parser that throws.
+  final DocumentFragment Function(String html) parseHtmlFragment;
+
+  const StandardizeHtmlSanitizingTransformers({
+    this.allowAttributes,
+    this.parseHtmlFragment = parseFragment,
+  });
 
   @override
   String process(String text, HtmlEscape htmlEscape) {
@@ -41,7 +49,7 @@ class StandardizeHtmlSanitizingTransformers extends TextTransformer {
   /// sanitizer keeps.
   String? _stripContentEditableOutsideDriveLinkCard(String html) {
     try {
-      final fragment = parseFragment(html);
+      final fragment = parseHtmlFragment(html);
       for (final element in fragment.querySelectorAll(
         '[$_contentEditableAttribute]',
       )) {
