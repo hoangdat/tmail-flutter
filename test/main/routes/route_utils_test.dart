@@ -386,6 +386,14 @@ void main() {
       expectParsedMailto(result, address: 'a@b.c');
     });
 
+    test('a mailto query that does not decode drops a cc key whose addresses all fail to decode', () {
+      final result = RouteUtils.parseMapMailtoFromUri(
+        'mailto:a@b.c?subject=%ff&cc=%E0%A4%A');
+
+      expectParsedMailto(result, address: 'a@b.c', subject: '%FF');
+      expect(result[RouteUtils.paramCc], isEmpty);
+    });
+
     test('a /mailto url keeps a nested address with a literal percent that starts no escape', () {
       final result = RouteUtils.parseMapMailtoFromUri(
         'https://example.com/mailto?uri=mailto:a%25zz@b.c');
