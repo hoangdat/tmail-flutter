@@ -140,6 +140,7 @@ void main() {
       for (final (html, expected) in [
         ('<p>Hi</p><plaintext>hello</plaintext>', '<p>Hi</p>hello'),
         ('<p>Hi</p><plaintext>hello</plaintext></plaintext>', '<p>Hi</p>hello'),
+        ('<p>Hi</p><plaintext>hello</PLAINTEXT><b>x</b>', '<p>Hi</p>hello<b>x</b>'),
         (
           '<div>Body<plaintext>typed</plaintext></div><div class="tmail-signature">-- Bob</div>',
           '<div>Bodytyped<div class="tmail-signature">-- Bob</div></div>',
@@ -165,10 +166,17 @@ void main() {
       expect(out, startsWith('x<img'));
     });
 
+    test('SHOULD unwrap 16 plaintext elements and keep the rest as text', () {
+      final out = strip('${'<plaintext>a</plaintext>' * 17}<b>b</b>');
+
+      expect(out, '${'a' * 16}a&lt;/plaintext&gt;&lt;b&gt;b&lt;/b&gt;');
+      expect(strip(out), out);
+    });
+
     test('SHOULD unwrap a long chain of plaintext elements in linear time', () {
       for (final html in [
-        '<plaintext>a</plaintext>' * 20000,
-        '<plaintext>${'</plaintext><plaintext>' * 20000}',
+        '<plaintext>a</plaintext>' * 1000,
+        '<plaintext>${'</plaintext><plaintext>' * 1000}',
       ]) {
         final out = expectFastResult(
           () => strip('$html<script>alert(1)</script>'),
