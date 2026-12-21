@@ -82,6 +82,17 @@ void main() {
         });
       }
 
+      test('should leave the name empty in the url when the attachment has no name', () {
+        final attachment = Attachment(
+          blobId: Id('some-blob-id'),
+          type: MediaType.parse('application/octet-stream'),
+        );
+
+        final result = attachment.getDownloadUrl(baseDownloadUrl, accountId);
+
+        expect(result, 'http://localhost/download/1/some-blob-id/?name=&type=application%2Foctet-stream');
+      });
+
       test('should keep a name of three dots in the url', () {
         final attachment = Attachment(blobId: Id('some-blob-id'), name: '...');
 
