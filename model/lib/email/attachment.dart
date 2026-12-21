@@ -80,8 +80,10 @@ class Attachment with EquatableMixin {
   // drop the blob segment. The name is only a hint for the server, so use the default.
   String _urlSafeName() {
     final rawName = name ?? '';
-    return rawName == '.' || rawName == '..' ? _defaultName : rawName;
+    return _isDotSegment(rawName) ? _defaultName : rawName;
   }
+
+  static bool _isDotSegment(String value) => value == '.' || value == '..';
 
   String generateFileName() => _withMeaningfulContent(_sanitizedFileName());
 
@@ -105,7 +107,7 @@ class Attachment with EquatableMixin {
   // Fall back if sanitized name has no meaningful content (e.g. '???' → '___'),
   // or is '.' or '..', which name a directory once joined to a path.
   static String _withMeaningfulContent(String fileName) =>
-      fileName.contains(RegExp(r'[^_\s]')) && fileName != '.' && fileName != '..'
+      fileName.contains(RegExp(r'[^_\s]')) && !_isDotSegment(fileName)
           ? fileName
           : _defaultName;
 
