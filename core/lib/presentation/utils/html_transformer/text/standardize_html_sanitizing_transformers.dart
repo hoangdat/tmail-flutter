@@ -68,20 +68,12 @@ class StandardizeHtmlSanitizingTransformers extends TextTransformer {
   }
 
   /// Fail closed: drop contenteditable everywhere, the card included. It runs
-  /// on the input of [process], which the sanitizer already parsed without
-  /// throwing, so the content is kept; a failure all the same returns no
-  /// content rather than escaping [process].
-  String _sanitizeWithoutContentEditable(String html) {
-    try {
-      return _sanitizer.process(
+  /// on the input of [process], which the sanitizer already accepted with a
+  /// wider allow-list, so the content is kept.
+  String _sanitizeWithoutContentEditable(String html) => _sanitizer.process(
         inputHtml: html,
         allowAttributes: allowAttributes
             ?.where((attribute) => attribute != _contentEditableAttribute)
             .toList(),
       );
-    } catch (e) {
-      log('Failed to sanitize HTML without contenteditable: $e');
-      return '';
-    }
-  }
 }
