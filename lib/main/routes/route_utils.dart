@@ -282,41 +282,48 @@ abstract class RouteUtils {
     final parsedMailToUri = Uri.tryParse(mailtoUri ?? '');
 
     if (parsedMailToUri?.scheme == mailtoPrefix) {
+      final queryParameters = _queryParametersOf(parsedMailToUri!);
       final to = <String>{
-        ...Uri.decodeComponent(parsedMailToUri!.path).split(ADDRESS_SEPARATOR),
-        ...?parsedMailToUri.queryParameters[paramTo]?.split(ADDRESS_SEPARATOR)
+        ...parsedMailToUri.path.decodeAddressesWith(Uri.decodeComponent),
+        ...?queryParameters[paramTo]?.split(ADDRESS_SEPARATOR)
       }.toList();
       final cc = {
-        ...?parsedMailToUri.queryParameters[paramCc]?.split(ADDRESS_SEPARATOR),
+        ...?queryParameters[paramCc]?.split(ADDRESS_SEPARATOR),
       }.toList();
       final bcc = {
-        ...?parsedMailToUri.queryParameters[paramBcc]?.split(ADDRESS_SEPARATOR),
+        ...?queryParameters[paramBcc]?.split(ADDRESS_SEPARATOR),
       }.toList();
-      final subject = parsedMailToUri.queryParameters[paramSubject];
-      final body = parsedMailToUri.queryParameters[paramBody];
+      final subject = queryParameters[paramSubject];
+      final body = queryParameters[paramBody];
       mapMailto[paramMailtoAddress] = to;
       mapMailto[paramCc] = cc;
       mapMailto[paramBcc] = bcc;
       mapMailto[paramSubject] = subject;
       mapMailto[paramBody] = body;
-    } else if (parsedMailToUri?.path == "/$mailtoPrefix" || parsedMailToUri?.path == "/$mailtoPrefix/") {
-      final uriPrefixQueryParam = parsedMailToUri?.queryParameters[uriPrefix] ?? '';
+    } else if (parsedMailToUri != null && parsedMailToUri.isMailtoPage) {
+      final queryParameters = _queryParametersOf(parsedMailToUri);
+      final uriPrefixQueryParam = queryParameters[uriPrefix] ?? '';
       final uriFromUriPrefixQueryParam = Uri.tryParse(uriPrefixQueryParam);
-      if (uriFromUriPrefixQueryParam?.queryParameters.isNotEmpty == true) {
-        return parseMapMailtoFromUri(mailtoUri?.split('?uri=').last);
+      if (uriFromUriPrefixQueryParam != null &&
+          _queryParametersOf(uriFromUriPrefixQueryParam).isNotEmpty) {
+        return parseMapMailtoFromUri(_nestedMailtoUri(mailtoUri!, uriPrefixQueryParam));
       }
       final to = {
-        ...?parsedMailToUri?.queryParameters[uriPrefix]?.split('$mailtoPrefix:').last.split(ADDRESS_SEPARATOR),
-        ...?parsedMailToUri?.queryParameters[paramTo]?.split(ADDRESS_SEPARATOR)
+        ...?queryParameters[uriPrefix]
+          ?.split('$mailtoPrefix:')
+          .last
+          .split(ADDRESS_SEPARATOR)
+          .where((address) => address.isDecodable),
+        ...?queryParameters[paramTo]?.split(ADDRESS_SEPARATOR)
       }.toList();
       final cc = {
-        ...?parsedMailToUri?.queryParameters[paramCc]?.split(ADDRESS_SEPARATOR),
+        ...?queryParameters[paramCc]?.split(ADDRESS_SEPARATOR),
       }.toList();
       final bcc = {
-        ...?parsedMailToUri?.queryParameters[paramBcc]?.split(ADDRESS_SEPARATOR),
+        ...?queryParameters[paramBcc]?.split(ADDRESS_SEPARATOR),
       }.toList();
-      final subject = parsedMailToUri?.queryParameters[paramSubject];
-      final body = parsedMailToUri?.queryParameters[paramBody];
+      final subject = queryParameters[paramSubject];
+      final body = queryParameters[paramBody];
       mapMailto[paramMailtoAddress] = to;
       mapMailto[paramCc] = cc;
       mapMailto[paramBcc] = bcc;
@@ -339,10 +346,61 @@ abstract class RouteUtils {
     return mapMailto;
   }
 
+  /// The nested mailto keeps its own `&` parameters
+  /// (`/mailto?uri=mailto:a@b.c?subject=x&body=y`), so it is the raw rest of
+  /// the URL after the last `uri=`, whether `uri` comes first in the query or
+  /// not. Jumping to the last `uri=` reads a chain of nested /mailto URLs in
+  /// one step, and being shorter than [url], it cannot recurse forever.
+  ///
+  /// Only when that rest is itself a /mailto URL without a `uri` key, the
+  /// nested URL hid its `uri` key behind an encoded `&`
+  /// (`/mailto?uri=https://host/mailto?b=2%26uri=mailto:a@b.c`): the same
+  /// rule then reads the decoded value.
+  static String _nestedMailtoUri(String url, String decodedUriParameter) {
+    final rawRest = url.restAfterLastUriKey;
+    if (rawRest == null) return decodedUriParameter;
+    if (Uri.tryParse(rawRest)?.isMailtoPageWithoutUriKey != true) return rawRest;
+    return decodedUriParameter.restAfterLastUriKey ?? rawRest;
+  }
+
   // Only a fully encoded URI (`mailto:a%40b.com%3Fsubject=x`) is decoded here;
-  // otherwise queryParameters decodes each value once (RFC 6068).
+  // otherwise queryParameters decodes each value once (RFC 6068). A `%` that
+  // starts no escape is escaped first, so one stray `%` does not keep the
+  // whole link encoded.
   static String _decodeFullyEncodedMailtoUri(String mailtoUri) =>
-      mailtoUri.contains('?') ? mailtoUri : Uri.decodeFull(mailtoUri);
+      mailtoUri.contains('?')
+        ? mailtoUri
+        : mailtoUri.escapeStrayPercent().decodeOrRawWith(Uri.decodeFull);
+
+  static const Set<String> _addressKeys = {paramTo, paramCc, paramBcc};
+
+  /// Uri.queryParameters throws for the whole query when one value does not
+  /// decode; then each key and value is decoded on its own instead.
+  static Map<String, String> _queryParametersOf(Uri uri) {
+    try {
+      return uri.queryParameters;
+    } on FormatException {
+      final parameters = <String, String>{};
+      for (final pair in uri.query.split('&')) {
+        if (pair.isEmpty) continue;
+        final separator = pair.indexOf('=');
+        final key = separator < 0 ? pair : pair.substring(0, separator);
+        final value = separator < 0 ? '' : pair.substring(separator + 1);
+        final decodedKey = key.decodeOrRawWith(Uri.decodeQueryComponent);
+        if (_addressKeys.contains(decodedKey)) {
+          final addresses = value.decodeAddressesWith(Uri.decodeQueryComponent);
+          if (addresses.isNotEmpty) {
+            parameters[decodedKey] = addresses.join(ADDRESS_SEPARATOR);
+          }
+        } else if (decodedKey == uriPrefix) {
+          parameters[decodedKey] = value.decodeNestedMailtoWith(Uri.decodeQueryComponent);
+        } else {
+          parameters[decodedKey] = value.decodeOrRawWith(Uri.decodeQueryComponent);
+        }
+      }
+      return parameters;
+    }
+  }
 
   static NavigationRouter generateNavigationRouterFromMailtoLink(String mailtoLink) {
     final mailtoMap = parseMapMailtoFromUri(mailtoLink);
@@ -381,4 +439,84 @@ abstract class RouteUtils {
 
     return host;
   }
+}
+
+final RegExp _uriQueryParameterStart = RegExp(r'[?&]uri=');
+
+final RegExp _strayPercent = RegExp(r'%(?![0-9a-fA-F]{2})');
+
+final RegExp _percentEscapeRun = RegExp(r'(?:%[0-9a-fA-F]{2})+');
+
+final RegExp _encodedAddressSeparator = RegExp(r',|%2C', caseSensitive: false);
+
+extension _MailtoDecoding on String {
+  /// Mail content and List-Unsubscribe headers carry these links: a part with
+  /// a malformed escape (`mailto:a%`, `subject=%ff`) is kept as written, so
+  /// the other fields of the link still reach the composer.
+  String decodeOrRawWith(String Function(String) decode) =>
+      tryDecodeWith(decode) ?? this;
+
+  String escapeStrayPercent() => replaceAll(_strayPercent, '%25');
+
+  /// A `%` that starts no escape is a literal percent (`a%zz@b.c`), so only a
+  /// real escape that does not decode (`%E0%A4`) makes an address undecodable.
+  /// Only the escape runs are checked, as `Uri.decodeComponent` throws on a
+  /// raw non-ASCII letter (`j%C3%B6rg@b.c` is `jörg@b.c`, a valid address).
+  bool get isDecodable => _percentEscapeRun
+      .allMatches(this)
+      .every((run) => run[0]!.tryDecodeWith(Uri.decodeComponent) != null);
+
+  String? tryDecodeWith(String Function(String) decode) {
+    try {
+      return decode(this);
+    } on ArgumentError catch (e) {
+      logWarning('RouteUtils::tryDecodeWith: malformed escape: $e');
+    } on FormatException catch (e) {
+      logWarning('RouteUtils::tryDecodeWith: malformed escape: $e');
+    }
+    return null;
+  }
+
+  /// The value of a `uri` key is a nested mailto: only its address part (before
+  /// the first `?`) is an address list, where an address that does not decode
+  /// is dropped and the others are kept. Its query is not: it is decoded as a
+  /// whole, or kept as written, for the nested parse to read. A value whose
+  /// address part has no decodable address is kept as written.
+  String decodeNestedMailtoWith(String Function(String) decode) {
+    final queryStart = indexOf('?');
+    final addressPart = queryStart < 0 ? this : substring(0, queryStart);
+    final addresses = addressPart.decodeAddressesWith(decode);
+    if (addresses.isEmpty) return decodeOrRawWith(decode);
+    if (queryStart < 0) return addresses.join(RouteUtils.ADDRESS_SEPARATOR);
+    return '${addresses.join(RouteUtils.ADDRESS_SEPARATOR)}'
+        '${substring(queryStart).decodeOrRawWith(decode)}';
+  }
+
+  /// Unlike a subject or body, an address whose escape does not decode is
+  /// dropped rather than kept as written: the composer would otherwise get
+  /// a recipient that is the normalized escape text (`%20mailto:%E0%A4%25A`).
+  /// The other addresses of the list are kept.
+  List<String> decodeAddressesWith(String Function(String) decode) {
+    final decoded = tryDecodeWith(decode);
+    if (decoded != null) return decoded.split(RouteUtils.ADDRESS_SEPARATOR);
+    return split(_encodedAddressSeparator)
+      .map((address) => address.tryDecodeWith(decode))
+      .nonNulls
+      .toList();
+  }
+}
+
+extension _NestedMailtoUri on String {
+  String? get restAfterLastUriKey {
+    final match = _uriQueryParameterStart.allMatches(this).lastOrNull;
+    return match == null ? null : substring(match.end);
+  }
+}
+
+extension _MailtoPage on Uri {
+  bool get isMailtoPage =>
+      path == '/${RouteUtils.mailtoPrefix}' || path == '/${RouteUtils.mailtoPrefix}/';
+
+  bool get isMailtoPageWithoutUriKey =>
+      isMailtoPage && !RouteUtils._queryParametersOf(this).containsKey(RouteUtils.uriPrefix);
 }

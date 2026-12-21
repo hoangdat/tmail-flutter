@@ -326,6 +326,224 @@ void main() {
 
       expectFullyParsedMailto(result, to);
     });
+
+    test('a mailto link with a malformed percent escape does not throw', () {
+      for (final link in [
+        '%',
+        'mailto:usbr%',
+        'mailto:a%@b.c',
+        'mailto:a%Z9@b.c',
+        'mailto:a%2',
+        'mailto:%ff',
+        'mailto:a@b.c?subject=%ff',
+      ]) {
+        expect(() => RouteUtils.parseMapMailtoFromUri(link), returnsNormally, reason: link);
+        expect(() => RouteUtils.generateNavigationRouterFromMailtoLink(link), returnsNormally, reason: link);
+      }
+    });
+
+    test('a mailto link with a malformed percent escape keeps it as written', () {
+      final result = RouteUtils.parseMapMailtoFromUri('mailto:unsubscribe%@example.com');
+
+      expectParsedMailto(result, address: 'unsubscribe%@example.com');
+    });
+
+    test('a mailto field that does not decode keeps the other fields', () {
+      final result = RouteUtils.parseMapMailtoFromUri(
+        'mailto:a@b.c?subject=%ff&cc=c@d.e&body=Hi%20there');
+
+      expectParsedMailto(result, address: 'a@b.c', subject: '%FF');
+      expect(result[RouteUtils.paramCc], ['c@d.e']);
+      expect(result[RouteUtils.paramBody], 'Hi there');
+    });
+
+    test('a mailto query that does not decode keeps an empty value for a key without "="', () {
+      final result = RouteUtils.parseMapMailtoFromUri('mailto:a@b.c?subject=%ff&body');
+
+      expectParsedMailto(result, address: 'a@b.c', subject: '%FF');
+      expect(result[RouteUtils.paramBody], '');
+    });
+
+    test('a mailto query that does not decode drops the cc address that does not decode', () {
+      final result = RouteUtils.parseMapMailtoFromUri(
+        'mailto:a@b.c?subject=%ff&cc=c@d.e,%E0%A4%A');
+
+      expectParsedMailto(result, address: 'a@b.c', subject: '%FF');
+      expect(result[RouteUtils.paramCc], ['c@d.e']);
+    });
+
+    test('a /mailto url drops a nested address whose escape does not decode', () {
+      final result = RouteUtils.parseMapMailtoFromUri(
+        'https://example.com/mailto?uri=mailto:a@b.c,%E0%A4%A');
+
+      expectParsedMailto(result, address: 'a@b.c');
+    });
+
+    test('a /mailto url from the protocol handler drops a nested address whose escape does not decode', () {
+      final result = RouteUtils.parseMapMailtoFromUri(
+        'https://example.com/mailto?uri=mailto%3Aa%40b.c%2C%25E0%25A4%25A');
+
+      expectParsedMailto(result, address: 'a@b.c');
+    });
+
+    test('a mailto query that does not decode drops a cc key whose addresses all fail to decode', () {
+      final result = RouteUtils.parseMapMailtoFromUri(
+        'mailto:a@b.c?subject=%ff&cc=%E0%A4%A');
+
+      expectParsedMailto(result, address: 'a@b.c', subject: '%FF');
+      expect(result[RouteUtils.paramCc], isEmpty);
+    });
+
+    test('a /mailto url keeps a nested address with a literal percent that starts no escape', () {
+      final result = RouteUtils.parseMapMailtoFromUri(
+        'https://example.com/mailto?uri=mailto:a%25zz@b.c');
+
+      expectParsedMailto(result, address: 'a%zz@b.c');
+    });
+
+    test('a fully encoded mailto link with a stray "%" keeps its query out of the address', () {
+      final result = RouteUtils.parseMapMailtoFromUri('mailto:a%40b.com%3Fsubject%3Dx%');
+
+      expectParsedMailto(result, address: 'a@b.com', subject: 'x%');
+    });
+
+    test('a /mailto url whose nested mailto has a field that does not decode keeps the other fields', () {
+      final result = RouteUtils.parseMapMailtoFromUri(
+        'https://example.com/mailto/?uri=mailto:a@b.c?subject=%ff&body=Hi');
+
+      expectParsedMailto(result, address: 'a@b.c', subject: '%FF');
+      expect(result[RouteUtils.paramBody], 'Hi');
+    });
+
+    test('should parse url with mailto uri when uri is not the first query parameter', () {
+      final result = RouteUtils.parseMapMailtoFromUri(
+        'https://example.com/mailto?foo=bar&uri=mailto:test@example.com?subject=Hello&body=Hi');
+
+      expectParsedMailto(result, address: 'test@example.com', subject: 'Hello');
+      expect(result[RouteUtils.paramBody], 'Hi');
+    });
+
+    test('should parse url with mailto uri when the uri key is percent-encoded', () {
+      final result = RouteUtils.parseMapMailtoFromUri(
+        'https://example.com/mailto?u%72i=mailto:test@example.com%3Fsubject%3DHello');
+
+      expectParsedMailto(result, address: 'test@example.com', subject: 'Hello');
+    });
+
+    test('should parse nested /mailto urls without recursing forever', () {
+      final result = RouteUtils.parseMapMailtoFromUri(
+        'https://example.com/mailto?a=1&uri=https://example.com/mailto?b=2%26uri=mailto:test@example.com?subject=Hello');
+
+      expectParsedMailto(result, address: 'test@example.com', subject: 'Hello');
+    });
+
+    test('should keep an encoded "&uri=" of a nested mailto subject in the subject', () {
+      final result = RouteUtils.parseMapMailtoFromUri(
+        'https://example.com/mailto?uri=mailto:a@b.c?subject=x%26uri=y');
+
+      expectParsedMailto(result, address: 'a@b.c', subject: 'x&uri=y');
+    });
+
+    test('a /mailto url keeps a nested address with a non-ASCII letter', () {
+      final result = RouteUtils.parseMapMailtoFromUri(
+        'https://example.com/mailto?uri=mailto:j%C3%B6rg@b.c');
+
+      expectParsedMailto(result, address: 'jörg@b.c');
+    });
+
+    group('a /mailto url whose nested mailto has a field that does not decode', () {
+      test('keeps the recipient and a comma of the bad subject', () {
+        for (final subject in ['%ff,hello', '%ff%2Chello']) {
+          final result = RouteUtils.parseMapMailtoFromUri(
+            'https://example.com/mailto?uri=mailto:a@b.c?subject=$subject');
+
+          expectParsedMailto(result, address: 'a@b.c', subject: subject.replaceAll('ff', 'FF'));
+        }
+      });
+
+      test('keeps the recipient and the cc list around the bad cc address', () {
+        final result = RouteUtils.parseMapMailtoFromUri(
+          'https://example.com/mailto?uri=mailto:a@b.c?cc=%E0%A4%A,x@y.z');
+
+        expectParsedMailto(result, address: 'a@b.c');
+        expect(result[RouteUtils.paramCc], ['x@y.z']);
+      });
+    });
+
+    test('a /mailto url keeps a nested address with a raw non-ASCII letter', () {
+      final result = RouteUtils.parseMapMailtoFromUri(
+        'https://example.com/mailto?uri=mailto:jörg@b.c');
+
+      expectParsedMailto(result, address: 'jörg@b.c');
+    });
+
+    test('a /mailto url that does not decode still decodes the nested address it keeps', () {
+      final result = RouteUtils.parseMapMailtoFromUri(
+        'https://example.com/mailto?uri=mailto:a%40b.c,%E0%A4%A');
+
+      expectParsedMailto(result, address: 'a@b.c');
+    });
+
+    test('a mailto link with a raw non-ASCII letter does not throw', () {
+      final result = RouteUtils.parseMapMailtoFromUri('mailto:jörg@exämple.de');
+
+      expectParsedMailto(result, address: 'jörg@exämple.de');
+    });
+
+    test('a fully encoded mailto link escapes only a "%" without two hex digits after it', () {
+      expectParsedMailto(
+        RouteUtils.parseMapMailtoFromUri('mailto:a%2@b.c%3Fsubject%3Dx'),
+        address: 'a%2@b.c',
+        subject: 'x',
+      );
+      expectParsedMailto(
+        RouteUtils.parseMapMailtoFromUri('mailto:a%40b.c%3fsubject%3dx%'),
+        address: 'a@b.c',
+        subject: 'x%',
+      );
+    });
+
+    test('a /mailto url wrapping a /mailto page without a uri key reads that page', () {
+      final result = RouteUtils.parseMapMailtoFromUri(
+        'https://example.com/mailto?uri=https://example.com/mailto?to=a%2540b.c');
+
+      // The raw rest is parsed once: reading the already decoded value
+      // would decode the address a second time into `a@b.c`.
+      expectParsedMailto(result, address: 'a%40b.c');
+    });
+
+    group('should parse a chain of nested /mailto urls in linear time', () {
+      const page = 'https://example.com/mailto';
+      final chains = {
+        'with a bare uri key': '${'$page?uri=' * 5000}mailto:a@b.c?subject=x',
+        'with a percent-encoded uri key': '${'$page?u%72i=' * 5000}mailto:a@b.c?subject=x',
+        'encoded once': '$page?uri=${Uri.encodeComponent('$page?uri=') * 5000}mailto%3Aa%40b.c%3Fsubject%3Dx',
+      };
+
+      chains.forEach((name, url) {
+        test(name, () {
+          final stopwatch = Stopwatch()..start();
+
+          final result = RouteUtils.parseMapMailtoFromUri(url);
+
+          expectParsedMailto(result, address: 'a@b.c', subject: 'x');
+          // Linear parsing takes milliseconds; one parse per level of a
+          // 5000-level chain takes seconds.
+          expect(stopwatch.elapsed, lessThan(const Duration(seconds: 2)));
+        });
+      });
+    });
+
+    test('should parse a 100 KB chain of nested /mailto urls in linear time', () {
+      final url = '${'https://example.com/mailto?a=1&uri=' * 3000}'
+        'mailto:test@example.com?subject=Hello';
+      final stopwatch = Stopwatch()..start();
+
+      final result = RouteUtils.parseMapMailtoFromUri(url);
+
+      expectParsedMailto(result, address: 'test@example.com', subject: 'Hello');
+      expect(stopwatch.elapsed, lessThan(const Duration(seconds: 1)));
+    });
   });
 
   group('getRootDomain', () {
