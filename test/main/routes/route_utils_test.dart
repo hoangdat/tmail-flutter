@@ -451,11 +451,37 @@ void main() {
       expectParsedMailto(result, address: 'jörg@b.c');
     });
 
+    group('a /mailto url whose nested mailto has a field that does not decode', () {
+      test('keeps the recipient and a comma of the bad subject', () {
+        for (final subject in ['%ff,hello', '%ff%2Chello']) {
+          final result = RouteUtils.parseMapMailtoFromUri(
+            'https://example.com/mailto?uri=mailto:a@b.c?subject=$subject');
+
+          expectParsedMailto(result, address: 'a@b.c', subject: subject.replaceAll('ff', 'FF'));
+        }
+      });
+
+      test('keeps the recipient and the cc list around the bad cc address', () {
+        final result = RouteUtils.parseMapMailtoFromUri(
+          'https://example.com/mailto?uri=mailto:a@b.c?cc=%E0%A4%A,x@y.z');
+
+        expectParsedMailto(result, address: 'a@b.c');
+        expect(result[RouteUtils.paramCc], ['x@y.z']);
+      });
+    });
+
     test('a /mailto url keeps a nested address with a raw non-ASCII letter', () {
       final result = RouteUtils.parseMapMailtoFromUri(
         'https://example.com/mailto?uri=mailto:jörg@b.c');
 
       expectParsedMailto(result, address: 'jörg@b.c');
+    });
+
+    test('a /mailto url that does not decode still decodes the nested address it keeps', () {
+      final result = RouteUtils.parseMapMailtoFromUri(
+        'https://example.com/mailto?uri=mailto:a%40b.c,%E0%A4%A');
+
+      expectParsedMailto(result, address: 'a@b.c');
     });
 
     group('should parse a chain of nested /mailto urls in linear time', () {

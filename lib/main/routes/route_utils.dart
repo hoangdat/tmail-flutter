@@ -392,6 +392,8 @@ abstract class RouteUtils {
           if (addresses.isNotEmpty) {
             parameters[decodedKey] = addresses.join(ADDRESS_SEPARATOR);
           }
+        } else if (decodedKey == uriPrefix) {
+          parameters[decodedKey] = value.decodeNestedMailtoWith(Uri.decodeQueryComponent);
         } else {
           parameters[decodedKey] = value.decodeOrRawWith(Uri.decodeQueryComponent);
         }
@@ -473,6 +475,21 @@ extension _MailtoDecoding on String {
       logWarning('RouteUtils::tryDecodeWith: malformed escape: $e');
     }
     return null;
+  }
+
+  /// The value of a `uri` key is a nested mailto: only its address part (before
+  /// the first `?`) is an address list, where an address that does not decode
+  /// is dropped and the others are kept. Its query is not: it is decoded as a
+  /// whole, or kept as written, for the nested parse to read. A value whose
+  /// address part has no decodable address is kept as written.
+  String decodeNestedMailtoWith(String Function(String) decode) {
+    final queryStart = indexOf('?');
+    final addressPart = queryStart < 0 ? this : substring(0, queryStart);
+    final addresses = addressPart.decodeAddressesWith(decode);
+    if (addresses.isEmpty) return decodeOrRawWith(decode);
+    if (queryStart < 0) return addresses.join(RouteUtils.ADDRESS_SEPARATOR);
+    return '${addresses.join(RouteUtils.ADDRESS_SEPARATOR)}'
+        '${substring(queryStart).decodeOrRawWith(decode)}';
   }
 
   /// Unlike a subject or body, an address whose escape does not decode is
