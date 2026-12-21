@@ -23,10 +23,13 @@ class StandardizeHtmlSanitizingTransformers extends TextTransformer {
       allowAttributes: allowAttributes,
     );
 
-    return allowAttributes?.contains(_contentEditableAttribute) == true &&
-            sanitized.toLowerCase().contains(_contentEditableAttribute)
-      ? _stripContentEditableOutsideDriveLinkCard(sanitized)
-      : sanitized;
+    if (allowAttributes?.contains(_contentEditableAttribute) != true ||
+        !sanitized.toLowerCase().contains(_contentEditableAttribute)) {
+      return sanitized;
+    }
+
+    return _stripContentEditableOutsideDriveLinkCard(sanitized) ??
+        _sanitizeWithoutContentEditable(text);
   }
 
   /// The sanitizer's [allowAttributes] allow-list is attribute-name based, so
@@ -36,7 +39,7 @@ class StandardizeHtmlSanitizingTransformers extends TextTransformer {
   /// instead can build a different tree than the sanitizer's own parse
   /// (foreign content, `<!--` inside `<style>`), and then misses elements the
   /// sanitizer keeps.
-  String _stripContentEditableOutsideDriveLinkCard(String html) {
+  String? _stripContentEditableOutsideDriveLinkCard(String html) {
     try {
       final fragment = parseFragment(html);
       for (final element in fragment.querySelectorAll(
@@ -52,13 +55,14 @@ class StandardizeHtmlSanitizingTransformers extends TextTransformer {
       return fragment.outerHtml;
     } catch (e) {
       log('Failed to strip contenteditable attribute from HTML: $e');
-      return _sanitizeWithoutContentEditable(html);
+      return null;
     }
   }
 
-  /// Fail closed: drop contenteditable everywhere, the card included. The
-  /// sanitizer parses with the same parser that just threw, so a second
-  /// failure returns no content rather than escaping [process].
+  /// Fail closed: drop contenteditable everywhere, the card included. It runs
+  /// on the input of [process], which the sanitizer already parsed without
+  /// throwing, so the content is kept; a failure all the same returns no
+  /// content rather than escaping [process].
   String _sanitizeWithoutContentEditable(String html) {
     try {
       return _sanitizer.process(
