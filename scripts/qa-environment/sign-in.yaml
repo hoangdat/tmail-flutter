@@ -8,6 +8,17 @@ appId: com.linagora.android.teammail
 # SERVER without scheme: the field shows https:// in front of it.
 - launchApp:
     clearState: true
+# "System UI isn't responding", when the emulator shows it, covers the app until it is answered:
+# closing System UI makes Android restart it, "Wait" lets the dialog come back. Only System UI: an
+# ANR of the app itself must fail the sign-in.
+- extendedWaitUntil:
+    visible: "Use company server|System UI isn.t responding"
+    timeout: 120000
+- runFlow:
+    when:
+      visible: "System UI isn.t responding"
+    commands:
+      - tapOn: 'Close app'
 - extendedWaitUntil:
     visible: 'Use company server'
     timeout: 120000
