@@ -202,7 +202,8 @@ adb shell pm grant "$PACKAGE" android.permission.POST_NOTIFICATIONS 2>/dev/null 
 
 echo "==> Signing in as alice@$DOMAIN"
 maestro --device "$ANDROID_SERIAL" test -e USERNAME=alice -e SERVER="$JMAP_HOST" \
-  -e EMAIL="alice@$DOMAIN" -e PASSWORD=alice "$SCRIPT_DIR/sign-in.yaml"
+  -e EMAIL="alice@$DOMAIN" -e PASSWORD=alice "$SCRIPT_DIR/sign-in.yaml" ||
+  { "$SCRIPT_DIR/sign-in-diagnostics.sh" "$PACKAGE"; exit 1; }
 adb shell am force-stop dev.mobile.maestro.test 2>/dev/null || true
 
 cat <<INFO
