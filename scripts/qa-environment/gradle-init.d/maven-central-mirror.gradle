@@ -1,0 +1,34 @@
+// Gradle init script of Dockerfile.android: takes what is on Maven Central from Google's mirror of
+// it. repo.maven.apache.org answers 403 to the QA host; the Gradle plugin portal and JCenter (still
+// declared by some plugins) redirect to Maven Central.
+def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+def centralHosts = ['repo.maven.apache.org', 'repo1.maven.org', 'jcenter.bintray.com']
+
+def useMirror = { repositories ->
+    repositories.withType(MavenArtifactRepository).configureEach { repository ->
+        if (repository.url?.host in centralHosts) {
+            repository.url = uri(mirror)
+        }
+    }
+}
+
+beforeSettings { settings ->
+    // First, before the repositories of the build: the portal must come after the mirror and Google.
+    // The three are declared as a build without pluginManagement (flutter_tools) has the portal only.
+    settings.pluginManagement.repositories {
+        maven {
+            name = 'MavenCentralMirror'
+            url = uri(mirror)
+        }
+        google()
+        gradlePluginPortal()
+    }
+    useMirror(settings.pluginManagement.repositories)
+    useMirror(settings.buildscript.repositories)
+    useMirror(settings.dependencyResolutionManagement.repositories)
+}
+
+allprojects { project ->
+    useMirror(project.buildscript.repositories)
+    useMirror(project.repositories)
+}

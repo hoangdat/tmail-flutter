@@ -29,9 +29,12 @@ USER flutter
 # The pub cache is the project's and the Flutter version's own (id): a cache shared with other
 # builds of the host, or left by another Flutter version, broke `flutter pub get`
 # ("flutter_tools depends on test 1.31.1 which doesn't match any versions").
+# init.d is a bind mount: the Gradle cache is shared with other builds of the host, which must not
+# inherit the script.
 ARG FLUTTER_VERSION
 RUN --mount=type=cache,id=tmail-flutter-pub-${FLUTTER_VERSION},uid=1001,gid=1001,target=/home/flutter/.pub-cache \
     --mount=type=cache,uid=1001,gid=1001,target=/home/flutter/.gradle \
+    --mount=type=bind,source=scripts/qa-environment/gradle-init.d,target=/home/flutter/.gradle/init.d \
     ./scripts/prebuild.sh && \
     flutter build apk --release && \
     mkdir /home/flutter/out && cp build/app/outputs/flutter-apk/app-release.apk /home/flutter/out/tmail-qa.apk
